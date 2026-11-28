@@ -85,6 +85,7 @@ class BookingServiceImplTest {
         // Inject configuration values manually
         ReflectionTestUtils.setField(bookingService, "reservationTtlMinutes", 10);
         ReflectionTestUtils.setField(bookingService, "paymentTimeoutMinutes", 10);
+        ReflectionTestUtils.setField(bookingService, "cancellationCutoffHours", 2);
         // Wire the self-reference that @Lazy @Autowired would normally provide
         ReflectionTestUtils.setField(bookingService, "self", bookingService);
     }
@@ -240,5 +241,182 @@ class BookingServiceImplTest {
         assertThat(seat.getStatus()).isEqualTo(Seat.SeatStatus.AVAILABLE);
         assertThat(event.getAvailableSeats()).isEqualTo(11); // incremented
         verify(bookingRepository).save(booking);
+    }
+
+    @Test
+    void cancelBooking_confirmed_success() {
+        // Arrange
+        UUID bookingId = UUID.randomUUID();
+        event.setEventDate(Instant.now().plus(6, ChronoUnit.HOURS)); // 6 hours in future (> 2h cutoff)
+        seat.setStatus(Seat.SeatStatus.BOOKED);
+
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CONFIRMED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .confirmedAt(Instant.now().minus(1, ChronoUnit.HOURS))
+                .paymentRef("PAY-12345")
+                .build();
+
+        when(bookingRepository.findByIdAndUserId(bookingId, userId)).thenReturn(Optional.of(booking));
+
+        // Act
+        BookingDto.BookingResponse response = bookingService.cancelBooking(userId, bookingId);
+
+        // Assert: state transition CONFIRMED -> CANCELLED, seat BOOKED -> AVAILABLE, refund generated
+        assertThat(response).isNotNull();
+        assertThat(response.getStatus()).isEqualTo("CANCELLED");
+        assertThat(seat.getStatus()).isEqualTo(Seat.SeatStatus.AVAILABLE);
+        assertThat(event.getAvailableSeats()).isEqualTo(11);
+        assertThat(response.getRefundStatus()).isEqualTo("REFUNDED");
+        assertThat(response.getRefundRef()).startsWith("REF-");
+        assertThat(response.getRefundAmount()).isEqualByComparingTo(BigDecimal.valueOf(100.00));
+        verify(bookingRepository).save(booking);
+    }
+
+    @Test
+    void cancelBooking_confirmed_pastCutoff_throwsException() {
+        // Arrange: showtime is in 1 hour (less than 2 hours cutoff)
+        UUID bookingId = UUID.randomUUID();
+        event.setEventDate(Instant.now().plus(1, ChronoUnit.HOURS));
+        seat.setStatus(Seat.SeatStatus.BOOKED);
+
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CONFIRMED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .build();
+
+        when(bookingRepository.findByIdAndUserId(bookingId, userId)).thenReturn(Optional.of(booking));
+
+        // Act & Assert (Boundary test: inside cutoff window)
+        assertThatThrownBy(() -> bookingService.cancelBooking(userId, bookingId))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("Cancellations are only permitted up to 2 hour(s) before showtime");
+
+        verify(bookingRepository, never()).save(booking);
+    }
+
+    @Test
+    void cancelBooking_confirmed_pastShowtime_throwsException() {
+        // Arrange: show has already taken place (2 hours in past)
+        UUID bookingId = UUID.randomUUID();
+        event.setEventDate(Instant.now().minus(2, ChronoUnit.HOURS));
+        seat.setStatus(Seat.SeatStatus.BOOKED);
+
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CONFIRMED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .build();
+
+        when(bookingRepository.findByIdAndUserId(bookingId, userId)).thenReturn(Optional.of(booking));
+
+        // Act & Assert (Past showtime)
+        assertThatThrownBy(() -> bookingService.cancelBooking(userId, bookingId))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("Cannot cancel booking for an event that has already started or occurred");
+
+        verify(bookingRepository, never()).save(booking);
+    }
+
+    @Test
+    void cancelBooking_alreadyCancelled_throwsException() {
+        // Arrange: booking is already cancelled
+        UUID bookingId = UUID.randomUUID();
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CANCELLED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .build();
+
+        when(bookingRepository.findByIdAndUserId(bookingId, userId)).thenReturn(Optional.of(booking));
+
+        // Act & Assert
+        assertThatThrownBy(() -> bookingService.cancelBooking(userId, bookingId))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("Booking is already cancelled");
+    }
+
+    @Test
+    void getUserBookings_success() {
+        // Arrange
+        UUID bookingId = UUID.randomUUID();
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CONFIRMED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .confirmedAt(Instant.now())
+                .paymentRef("PAY-999")
+                .build();
+
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+        org.springframework.data.domain.Page<Booking> page = new org.springframework.data.domain.PageImpl<>(List.of(booking), pageable, 1);
+
+        when(bookingRepository.findByUserId(userId, pageable)).thenReturn(page);
+
+        // Act
+        org.springframework.data.domain.Page<BookingDto.BookingResponse> result = bookingService.getUserBookings(userId, pageable);
+
+        // Assert
+        assertThat(result).isNotNull();
+        assertThat(result.getContent()).hasSize(1);
+        BookingDto.BookingResponse resp = result.getContent().get(0);
+        assertThat(resp.getId()).isEqualTo(bookingId);
+        assertThat(resp.getEventName()).isEqualTo("Rock Concert");
+        assertThat(resp.getVenue()).isEqualTo("Arena");
+        assertThat(resp.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(resp.getPaymentRef()).isEqualTo("PAY-999");
+        assertThat(resp.getSeats()).hasSize(1);
+        assertThat(resp.getSeats().get(0).getSeatNumber()).isEqualTo("A1");
+    }
+
+    @Test
+    void getBookingById_dataValidation_matchesQrPayloadRequirements() {
+        // Arrange: verified confirmed booking
+        UUID bookingId = UUID.randomUUID();
+        Booking booking = Booking.builder()
+                .id(bookingId)
+                .user(user)
+                .event(event)
+                .status(Booking.BookingStatus.CONFIRMED)
+                .totalAmount(BigDecimal.valueOf(100.00))
+                .seats(List.of(seat))
+                .confirmedAt(Instant.now())
+                .paymentRef("PAY-QR-TEST")
+                .build();
+
+        when(bookingRepository.findByIdAndUserId(bookingId, userId)).thenReturn(Optional.of(booking));
+
+        // Act
+        BookingDto.BookingResponse resp = bookingService.getBookingById(userId, bookingId);
+
+        // Assert: Data validation testing for QR encoding schema
+        assertThat(resp).isNotNull();
+        assertThat(resp.getId()).isEqualTo(bookingId);
+        assertThat(resp.getUserId()).isEqualTo(userId);
+        assertThat(resp.getUsername()).isEqualTo("john_doe");
+        assertThat(resp.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(resp.getTotalAmount()).isEqualByComparingTo(BigDecimal.valueOf(100.00));
+        assertThat(resp.getSeats()).hasSize(1);
+        assertThat(resp.getSeats().get(0).getSeatNumber()).isEqualTo("A1");
+        assertThat(resp.getEventName()).isEqualTo("Rock Concert");
+        assertThat(resp.getVenue()).isEqualTo("Arena");
+        assertThat(resp.getPaymentRef()).isEqualTo("PAY-QR-TEST");
     }
 }

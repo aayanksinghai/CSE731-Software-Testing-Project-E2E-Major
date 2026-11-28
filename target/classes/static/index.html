@@ -126,14 +126,15 @@ footer{background:#050508;border-top:1px solid var(--border);padding:2rem 5%;tex
   <div class="nav-links">
     <a href="index.html">Home</a>
     <a href="#events">Events</a>
+    <a href="my-bookings.html" id="navMyBookings" style="display:none;">My Bookings</a>
     <div id="navAuth">
       <a href="login.html" class="btn-login">Sign In</a>
     </div>
     <div id="navUser" class="user-menu" style="display:none;">
       <div class="user-avatar" id="userAvatar" onclick="toggleDropdown()">J</div>
       <div class="user-dropdown" id="userDropdown">
-        <a href="#"><i class="fas fa-ticket-alt"></i> My Bookings</a>
-        <a href="#"><i class="fas fa-user"></i> Profile</a>
+        <a href="my-bookings.html"><i class="fas fa-ticket-alt"></i> My Bookings</a>
+        <a href="#events"><i class="fas fa-film"></i> Browse Movies</a>
         <hr>
         <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</a>
       </div>
@@ -197,8 +198,10 @@ function checkAuth() {
   if (token && user) {
     document.getElementById('navAuth').style.display = 'none';
     document.getElementById('navUser').style.display = 'block';
+    const nb = document.getElementById('navMyBookings');
+    if (nb) nb.style.display = 'block';
     document.getElementById('heroCta').textContent = 'My Bookings';
-    document.getElementById('heroCta').href = '#';
+    document.getElementById('heroCta').href = 'my-bookings.html';
     const av = document.getElementById('userAvatar');
     av.textContent = user.username ? user.username[0].toUpperCase() : 'U';
   }

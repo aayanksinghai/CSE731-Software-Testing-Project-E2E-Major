@@ -2,16 +2,11 @@ spring:
   application:
     name: ticket-booking-system
 
-  data:
-    redis:
-      host: localhost
-      port: 6379
-
   datasource:
-    url: jdbc:postgresql://localhost:5432/ticketbooking
-    username: postgres
-    password: postgres
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:mysql://localhost:3306/ticketbooking?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
       minimum-idle: 5
@@ -21,10 +16,11 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     show-sql: false
     properties:
       hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
         format_sql: true
         jdbc:
           batch_size: 25
@@ -32,24 +28,26 @@ spring:
         order_updates: true
 
   flyway:
-    enabled: true
+    enabled: false
 
   cache:
     type: simple
 
 tbs:
   redis:
-    mock: false
+    mock: true
 
 jwt:
   secret: f3a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1
-  expiration-ms: 86400000   # 24 hours
+  expiration-ms: 86400000 # 24 hours
 
 booking:
   reservation:
-    ttl-minutes: 10          # Seat hold TTL before auto-release
+    ttl-minutes: 10 # Seat hold TTL before auto-release
   payment:
-    timeout-minutes: 5       # Payment must complete within 5 min
+    timeout-minutes: 5 # Payment must complete within 5 min
+  cancellation:
+    cutoff-hours: 2 # Cancellations allowed up to 2 hours before showtime
 
 management:
   endpoints:

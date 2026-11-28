@@ -30,7 +30,7 @@ public class BookingExpiryScheduler {
     private final BookingRepository bookingRepository;
     private final SeatRepository    seatRepository;
 
-    @Scheduled(fixedRate = 60_000)  // Every 60 seconds
+    @Scheduled(fixedRate = 10_000)  // Every 10 seconds
     @Transactional
     public void releaseExpiredReservations() {
         List<Booking> expired = bookingRepository.findExpiredPendingBookings(Instant.now());

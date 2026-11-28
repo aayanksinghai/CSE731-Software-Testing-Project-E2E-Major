@@ -39,8 +39,8 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (eventRepository.count() > 0) {
-            log.info("Clearing old dummy events to fetch fresh TMDB movies...");
-            eventRepository.deleteAll();
+            log.info("Database already seeded with {} event(s). Preserving existing events and bookings.", eventRepository.count());
+            return;
         }
 
         log.info("Seeding demo events from TMDB…");

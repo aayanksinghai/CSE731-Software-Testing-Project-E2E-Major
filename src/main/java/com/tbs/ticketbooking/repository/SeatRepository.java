@@ -17,6 +17,9 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
     List<Seat> findByEventIdAndStatus(UUID eventId, Seat.SeatStatus status);
 
+    @Query("SELECT s FROM Seat s WHERE s.event.id = :eventId ORDER BY s.seatNumber ASC")
+    List<Seat> findByEventId(@Param("eventId") UUID eventId);
+
     /**
      * Pessimistic write lock on selected seats — used inside the distributed-lock
      * critical section to prevent concurrent modifications at the DB row level.

@@ -30,6 +30,7 @@ public class Booking {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
+    @Builder.Default
     private BookingStatus status = BookingStatus.PENDING;
 
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
@@ -47,6 +48,15 @@ public class Booking {
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+
+    @Column(name = "refund_status", length = 30)
+    private String refundStatus;
+
+    @Column(name = "refund_ref", length = 100)
+    private String refundRef;
+
+    @Column(name = "refund_amount", precision = 10, scale = 2)
+    private BigDecimal refundAmount;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(

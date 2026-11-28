@@ -47,9 +47,12 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
 .seat.available{background:#2a2a4a;color:#888;}
 .seat.available:hover{background:#3a3a6a;color:#ccc;}
 .seat.selected{background:var(--red);color:#fff;box-shadow:0 0 10px rgba(229,9,20,0.5);}
-.seat.booked{background:#1a1a2a;color:#333;cursor:not-allowed;}
+.seat.booked{background:#161626;color:#444;cursor:not-allowed;opacity:0.6;border:1px solid rgba(255,255,255,0.04);}
+.seat.booked:hover{transform:none;}
+.seat.reserved{background:rgba(245,197,24,0.12);color:var(--gold);border:1px solid rgba(245,197,24,0.35);cursor:not-allowed;opacity:0.8;}
+.seat.reserved:hover{transform:none;}
 .seat.premium{background:#1a2a1a;color:#00c864;}
-.seat.premium:hover:not(.booked):not(.selected){background:#2a3a2a;}
+.seat.premium:hover:not(.booked):not(.selected):not(.reserved){background:#2a3a2a;}
 .seat.premium.selected{background:#00c864;color:#fff;box-shadow:0 0 10px rgba(0,200,100,0.5);}
 
 /* LEGEND */
@@ -58,7 +61,8 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
 .legend-dot{width:22px;height:20px;border-radius:3px 3px 0 0;}
 .legend-dot.available{background:#2a2a4a;}
 .legend-dot.selected{background:var(--red);}
-.legend-dot.booked{background:#1a1a2a;border:1px solid #333;}
+.legend-dot.reserved{background:rgba(245,197,24,0.25);border:1px solid var(--gold);}
+.legend-dot.booked{background:#161626;border:1px solid #333;}
 .legend-dot.premium{background:#1a2a1a;}
 
 /* SIDEBAR */
@@ -110,7 +114,10 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
 
 <nav>
   <a href="index.html" class="logo">Ticket<span>Hub</span></a>
-  <a href="index.html" class="back-btn"><i class="fas fa-arrow-left"></i> Back to Events</a>
+  <div style="display:flex;gap:1.5rem;align-items:center;">
+    <a href="my-bookings.html" style="color:#ccc;text-decoration:none;font-size:.9rem;"><i class="fas fa-ticket-alt"></i> My Bookings</a>
+    <a href="index.html" class="back-btn"><i class="fas fa-arrow-left"></i> Back to Events</a>
+  </div>
 </nav>
 
 <div class="event-header">
@@ -176,6 +183,7 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
     <div class="legend">
       <div class="legend-item"><div class="legend-dot available"></div>Available</div>
       <div class="legend-item"><div class="legend-dot selected"></div>Selected</div>
+      <div class="legend-item"><div class="legend-dot reserved"></div>Locked (In Checkout)</div>
       <div class="legend-item"><div class="legend-dot booked"></div>Booked</div>
       <div class="legend-item"><div class="legend-dot premium"></div>Premium</div>
     </div>
@@ -200,28 +208,32 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
         <div class="price-row"><span>Convenience Fee</span><span id="fee">₹0</span></div>
         <div class="price-row total"><span>Total</span><span id="total">₹0</span></div>
       </div>
-      <button class="btn-book" id="bookBtn" disabled onclick="openModal()">
+      <button class="btn-book" id="bookBtn" disabled onclick="proceedToPay()">
         <i class="fas fa-ticket-alt"></i> Proceed to Pay
       </button>
-      <div class="secure-note"><i class="fas fa-lock"></i> 100% Secure Booking</div>
+      <div class="secure-note"><i class="fas fa-lock"></i> 100% Secure TTL-Based Seat Hold</div>
     </div>
   </div>
 </div>
 
-<!-- CONFIRM MODAL -->
+<!-- CONFIRM & PAYMENT MODAL -->
 <div class="modal-overlay" id="confirmModal">
   <div class="modal">
-    <div class="modal-icon">🎟</div>
-    <h2>Confirm Booking</h2>
-    <p id="confirmText">You are about to book <strong></strong> seats for <strong></strong></p>
-    <div style="background:rgba(229,9,20,0.1);border:1px solid rgba(229,9,20,0.2);border-radius:10px;padding:1rem;margin-bottom:1.5rem;text-align:left;">
-      <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Seats</span><span id="mSeats">-</span></div>
+    <div class="modal-icon"><i class="fas fa-lock" style="color:var(--gold);font-size:2.8rem;"></i></div>
+    <h2>Seats Locked!</h2>
+    <div id="holdTimerBanner" style="background:rgba(245,197,24,0.12);border:1px solid rgba(245,197,24,0.3);color:var(--gold);border-radius:10px;padding:.6rem 1rem;font-size:.9rem;font-weight:600;margin:.8rem 0 1.2rem;display:flex;align-items:center;justify-content:center;gap:.5rem;">
+      <i class="fas fa-stopwatch"></i> Hold expires in: <span id="timerCountdown" style="font-family:monospace;font-size:1.15rem;font-weight:800;">10:00</span>
+    </div>
+    <p id="confirmText" style="color:#aaa;font-size:.88rem;margin-bottom:1rem;">Your seats are locked and temporarily reserved for you. Please complete payment before the timer expires.</p>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:1.5rem;text-align:left;">
+      <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Seats</span><span id="mSeats" style="color:#fff;font-weight:600;">-</span></div>
       <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Subtotal</span><span id="mSubtotal">-</span></div>
-      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1rem;"><span>Total</span><span id="mTotal" style="color:#f5c518;">-</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Convenience Fee (3%)</span><span id="mFee">-</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1rem;border-top:1px solid var(--border);padding-top:.5rem;margin-top:.4rem;"><span>Total</span><span id="mTotal" style="color:var(--gold);">-</span></div>
     </div>
     <div class="modal-btns">
-      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
-      <button class="btn-confirm" id="payBtn" onclick="doBooking()"><i class="fas fa-credit-card"></i> Pay & Book</button>
+      <button class="btn-cancel" onclick="cancelReservation()"><i class="fas fa-times"></i> Cancel & Release</button>
+      <button class="btn-confirm" id="payBtn" onclick="doPayment()"><i class="fas fa-credit-card"></i> Pay & Book</button>
     </div>
   </div>
 </div>
@@ -235,18 +247,24 @@ const eventId = params.get('id');
 let event = null;
 let seats = [];
 let selectedSeats = [];
+let currentReservation = null;
+let holdTimerInterval = null;
+let seatPollInterval = null;
 
 const EMOJIS = {'concert':'🎵','sports':'⚽','theatre':'🎭','comedy':'😂','festival':'🎪'};
 
 function showToast(msg, type='success') {
   const t = document.getElementById('toast');
   t.textContent = msg; t.className = `toast ${type} show`;
-  setTimeout(() => t.classList.remove('show'), 3000);
+  setTimeout(() => t.classList.remove('show'), 3500);
 }
 
 function getToken() {
   const t = localStorage.getItem('token');
-  if (!t) { window.location.href = 'login.html'; return null; }
+  if (!t) {
+    window.location.href = `login.html?redirect=seat-selection.html?id=${eventId}`;
+    return null;
+  }
   return t;
 }
 
@@ -282,10 +300,11 @@ async function loadEvent() {
     document.getElementById('movieCast').textContent = event.castMembers || 'Not available';
   }
 
-  loadSeats();
+  await loadSeats();
+  startSeatPolling();
 }
 
-// Load / generate seats
+// Load / refresh seats from server
 async function loadSeats() {
   try {
     const res = await fetch(`${API}/events/${eventId}/seats`);
@@ -295,14 +314,44 @@ async function loadSeats() {
       return;
     }
   } catch {}
-  // Generate mock seat map
+  // Generate mock seat map if offline
   seats = generateMockSeats(event.totalSeats || 100, event.availableSeats || 80, event.price);
   renderSeats(seats);
 }
 
+// Background poller so other users' locks reflect in near-real-time
+function startSeatPolling() {
+  if (seatPollInterval) clearInterval(seatPollInterval);
+  seatPollInterval = setInterval(async () => {
+    // Only poll when not in active payment modal
+    if (document.getElementById('confirmModal').classList.contains('show')) return;
+    try {
+      const res = await fetch(`${API}/events/${eventId}/seats`);
+      if (res.ok) {
+        seats = await res.json();
+        // Check if any seat currently selected by this user was locked by another user
+        let conflictFound = false;
+        selectedSeats = selectedSeats.filter(sel => {
+          const fresh = seats.find(s => s.id === sel.id);
+          if (fresh && (fresh.status === 'BOOKED' || fresh.status === 'RESERVED')) {
+            conflictFound = true;
+            return false;
+          }
+          return true;
+        });
+        if (conflictFound) {
+          showToast('One or more of your selected seats was just taken by another user.', 'error');
+          updateSummary();
+        }
+        renderSeats(seats);
+      }
+    } catch {}
+  }, 5000);
+}
+
 function generateMockSeats(total, available, basePrice) {
   const all = [];
-  const rows = ['A','B','C','D','E','F','G','H','I','J'];
+  const rows = ['A','B','C','D','E'];
   const seatsPerRow = Math.ceil(total / rows.length);
   let bookedCount = total - available;
   let seatNum = 1;
@@ -327,6 +376,12 @@ function generateMockSeats(total, available, basePrice) {
   return all;
 }
 
+/**
+ * Render seats in a fixed, stable grid:
+ * - Rows sorted alphabetically (A, B, C...)
+ * - Seats in each row sorted numerically by column (1..20)
+ * - BOOKED and RESERVED seats stay in their exact place, disabled, without altering layout
+ */
 function renderSeats(allSeats) {
   const container = document.getElementById('seatContainer');
   const sections = {};
@@ -349,17 +404,54 @@ function renderSeats(allSeats) {
     secDiv.className = 'seat-section';
     secDiv.innerHTML = `<div class="seat-section-label">${secName === 'PREMIUM' || secName === 'Premium' ? '⭐ ' : ''}${secName}</div>`;
 
-    for (const [rowKey, rowSeats] of Object.entries(rows)) {
+    // Sort row keys alphabetically (A, B, C, D, E...)
+    const sortedRowKeys = Object.keys(rows).sort();
+
+    for (const rowKey of sortedRowKeys) {
       const rowDiv = document.createElement('div');
       rowDiv.className = 'seat-row';
       rowDiv.innerHTML = `<div class="row-label">${rowKey}</div>`;
+
+      // Sort seats numerically by column number (1, 2, 3... 20)
+      const rowSeats = rows[rowKey].sort((a, b) => {
+        const numA = parseInt(a.seatNumber.slice(1)) || 0;
+        const numB = parseInt(b.seatNumber.slice(1)) || 0;
+        return numA - numB;
+      });
+
       rowSeats.forEach(seat => {
         const btn = document.createElement('button');
-        btn.className = `seat ${seat.status === 'BOOKED' ? 'booked' : (seat.seatType === 'PREMIUM' ? 'premium' : 'available')}`;
-        btn.title = `Seat ${seat.seatNumber} · ₹${Number(seat.price || event.price).toLocaleString('en-IN')}`;
-        btn.textContent = seat.col || seat.seatNumber?.slice(1) || '';
+        const isSelected = selectedSeats.some(s => s.id === seat.id);
+        const isBooked = seat.status === 'BOOKED';
+        const isReserved = seat.status === 'RESERVED';
+
+        let statusClass = 'available';
+        if (isBooked) {
+          statusClass = 'booked';
+        } else if (isReserved && !isSelected) {
+          statusClass = 'reserved';
+        } else if (isSelected) {
+          statusClass = 'selected';
+        } else if (seat.seatType === 'PREMIUM') {
+          statusClass = 'premium';
+        }
+
+        btn.className = `seat ${statusClass}`;
+        btn.textContent = parseInt(seat.seatNumber?.slice(1)) || seat.seatNumber || '';
         btn.dataset.id = seat.id;
-        if (seat.status !== 'BOOKED') btn.onclick = () => toggleSeat(seat, btn);
+
+        if (isBooked) {
+          btn.disabled = true;
+          btn.title = `Seat ${seat.seatNumber} · Already Booked`;
+        } else if (isReserved && !isSelected) {
+          btn.disabled = true;
+          btn.title = `Seat ${seat.seatNumber} · Locked by another user (In Checkout)`;
+        } else {
+          btn.disabled = false;
+          btn.title = `Seat ${seat.seatNumber} · ₹${Number(seat.price || event.price).toLocaleString('en-IN')}`;
+          btn.onclick = () => toggleSeat(seat, btn);
+        }
+
         rowDiv.appendChild(btn);
       });
       secDiv.appendChild(rowDiv);
@@ -369,6 +461,8 @@ function renderSeats(allSeats) {
 }
 
 function toggleSeat(seat, btn) {
+  if (seat.status === 'BOOKED' || seat.status === 'RESERVED') return;
+
   const idx = selectedSeats.findIndex(s => s.id === seat.id);
   if (idx === -1) {
     if (selectedSeats.length >= 8) { showToast('Maximum 8 seats per booking', 'error'); return; }
@@ -418,47 +512,191 @@ function deselectSeat(id) {
   }
 }
 
-function openModal() {
-  const subtotal = selectedSeats.reduce((sum, s) => sum + Number(s.price || event.price), 0);
-  const fee = Math.round(subtotal * 0.03);
-  document.getElementById('mSeats').textContent = selectedSeats.map(s => s.seatNumber).join(', ');
-  document.getElementById('mSubtotal').textContent = '₹' + subtotal.toLocaleString('en-IN');
-  document.getElementById('mTotal').textContent = '₹' + (subtotal + fee).toLocaleString('en-IN');
-  document.getElementById('confirmModal').classList.add('show');
-}
-function closeModal() { document.getElementById('confirmModal').classList.remove('show'); }
-
-async function doBooking() {
+/**
+ * PROCEED TO PAY:
+ * Implements proper distributed & DB row locking on click.
+ * Sends POST /api/bookings/reserve to lock the seats with TTL before presenting the payment dialog.
+ * Handles race condition if another user attempts to reserve the same seat simultaneously.
+ */
+async function proceedToPay() {
   const token = getToken();
   if (!token) return;
-  const payBtn = document.getElementById('payBtn');
-  payBtn.disabled = true; payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+
+  if (!selectedSeats.length) {
+    showToast('Please select at least one seat', 'error');
+    return;
+  }
+
+  const bookBtn = document.getElementById('bookBtn');
+  bookBtn.disabled = true;
+  bookBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Locking Seats...';
+
   try {
     const res = await fetch(`${API}/bookings/reserve`, {
       method: 'POST',
-      headers: {'Content-Type':'application/json', 'Authorization': `Bearer ${token}`},
-      body: JSON.stringify({eventId: eventId, seatIds: selectedSeats.map(s => s.id)})
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        eventId: eventId,
+        seatIds: selectedSeats.map(s => s.id)
+      })
     });
+
+    const data = await res.json();
+
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || 'Booking failed');
+      // Race condition or conflict detected (409 Conflict / 429 Too Many Requests / 400 Bad Request)
+      const errMsg = data.detail || data.message || 'One or more of the selected seats are no longer available.';
+      showToast(errMsg, 'error');
+      // Refresh seats so the user immediately sees the locked / booked status
+      await loadSeats();
+      bookBtn.disabled = false;
+      bookBtn.innerHTML = '<i class="fas fa-ticket-alt"></i> Proceed to Pay';
+      return;
     }
-    const booking = await res.json();
-    closeModal();
-    // Simulate payment confirmation
-    await fetch(`${API}/bookings/pay`, {
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
-      body: JSON.stringify({bookingId: booking.id, paymentRef: 'PAY-' + Date.now()})
-    });
-    sessionStorage.setItem('lastBooking', JSON.stringify({...booking, eventName: event.name, venue: event.venue, seats: selectedSeats}));
-    window.location.href = 'booking-confirmation.html';
-  } catch(err) {
-    closeModal();
-    showToast(err.message || 'Booking failed. Please try again.', 'error');
-    payBtn.disabled = false; payBtn.innerHTML = '<i class="fas fa-credit-card"></i> Pay & Book';
+
+    currentReservation = data;
+
+    // Populate modal fields
+    const subtotal = selectedSeats.reduce((sum, s) => sum + Number(s.price || event.price), 0);
+    const fee = Math.round(subtotal * 0.03);
+    const total = subtotal + fee;
+
+    document.getElementById('mSeats').textContent = selectedSeats.map(s => s.seatNumber).join(', ');
+    document.getElementById('mSubtotal').textContent = '₹' + subtotal.toLocaleString('en-IN');
+    document.getElementById('mFee').textContent = '₹' + fee.toLocaleString('en-IN');
+    document.getElementById('mTotal').textContent = '₹' + (currentReservation.totalAmount ? Number(currentReservation.totalAmount).toLocaleString('en-IN') : total.toLocaleString('en-IN'));
+
+    // Start live countdown timer based on reservation expiresAt
+    startHoldCountdown(currentReservation.expiresAt);
+
+    // Open modal
+    document.getElementById('confirmModal').classList.add('show');
+    bookBtn.disabled = false;
+    bookBtn.innerHTML = '<i class="fas fa-ticket-alt"></i> Proceed to Pay';
+
+  } catch (err) {
+    showToast(err.message || 'Could not connect to server. Please try again.', 'error');
+    bookBtn.disabled = false;
+    bookBtn.innerHTML = '<i class="fas fa-ticket-alt"></i> Proceed to Pay';
   }
 }
+
+function startHoldCountdown(expiresAtIso) {
+  if (holdTimerInterval) clearInterval(holdTimerInterval);
+  const targetTime = new Date(expiresAtIso).getTime();
+
+  function update() {
+    const now = Date.now();
+    const remaining = Math.max(0, Math.floor((targetTime - now) / 1000));
+    const mins = Math.floor(remaining / 60);
+    const secs = remaining % 60;
+    const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    const timerEl = document.getElementById('timerCountdown');
+    if (timerEl) timerEl.textContent = formatted;
+
+    if (remaining <= 0) {
+      clearInterval(holdTimerInterval);
+      showToast('Seat hold time expired. The seats have been released.', 'error');
+      closeModal();
+      currentReservation = null;
+      selectedSeats = [];
+      updateSummary();
+      loadSeats();
+    }
+  }
+
+  update();
+  holdTimerInterval = setInterval(update, 1000);
+}
+
+function closeModal() {
+  document.getElementById('confirmModal').classList.remove('show');
+}
+
+/**
+ * Cancel and release seat hold immediately when user cancels out of the payment modal
+ */
+async function cancelReservation() {
+  clearInterval(holdTimerInterval);
+  closeModal();
+
+  if (currentReservation) {
+    const token = getToken();
+    try {
+      await fetch(`${API}/bookings/${currentReservation.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      showToast('Seat hold released.');
+    } catch {}
+    currentReservation = null;
+  }
+
+  await loadSeats();
+}
+
+/**
+ * Complete Payment for the currently held reservation
+ */
+async function doPayment() {
+  const token = getToken();
+  if (!token || !currentReservation) return;
+
+  const payBtn = document.getElementById('payBtn');
+  payBtn.disabled = true;
+  payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Confirming Payment...';
+
+  try {
+    const payRes = await fetch(`${API}/bookings/pay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        bookingId: currentReservation.id,
+        paymentRef: 'PAY-' + Date.now()
+      })
+    });
+
+    const paidBooking = await payRes.json();
+
+    if (!payRes.ok) {
+      throw new Error(paidBooking.detail || paidBooking.message || 'Payment processing failed');
+    }
+
+    clearInterval(holdTimerInterval);
+    if (seatPollInterval) clearInterval(seatPollInterval);
+
+    // Save full details for e-ticket presentation
+    sessionStorage.setItem('lastBooking', JSON.stringify({
+      ...paidBooking,
+      eventName: event.name,
+      venue: event.venue,
+      imageUrl: event.imageUrl,
+      eventDate: event.eventDate,
+      totalAmount: paidBooking.totalAmount || currentReservation.totalAmount,
+      seats: paidBooking.seats && paidBooking.seats.length ? paidBooking.seats : selectedSeats
+    }));
+
+    window.location.href = 'booking-confirmation.html';
+
+  } catch (err) {
+    showToast(err.message || 'Payment failed. Please try again.', 'error');
+    payBtn.disabled = false;
+    payBtn.innerHTML = '<i class="fas fa-credit-card"></i> Pay & Book';
+  }
+}
+
+// Cleanup intervals on page unload
+window.addEventListener('beforeunload', () => {
+  if (seatPollInterval) clearInterval(seatPollInterval);
+  if (holdTimerInterval) clearInterval(holdTimerInterval);
+});
 
 loadEvent();
 </script>

@@ -29,12 +29,24 @@ public class BookingDto {
     @Data
     public static class BookingResponse {
         private UUID id;
+        private UUID userId;
+        private String username;
         private UUID eventId;
         private String eventName;
         private String status;
         private BigDecimal totalAmount;
         private Instant expiresAt;
         private Instant confirmedAt;
+        private Instant createdAt;
+        private String venue;
+        private Instant eventDate;
+        private String imageUrl;
+        private String paymentRef;
+        private String refundStatus;
+        private String refundRef;
+        private BigDecimal refundAmount;
+        private Instant cancelledAt;
+        private boolean canCancel;
         private List<SeatInfo> seats;
     }
 

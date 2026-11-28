@@ -31,10 +31,12 @@ public class Seat {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "seat_type", nullable = false, length = 30)
+    @Builder.Default
     private SeatType seatType = SeatType.STANDARD;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
+    @Builder.Default
     private SeatStatus status = SeatStatus.AVAILABLE;
 
     /**

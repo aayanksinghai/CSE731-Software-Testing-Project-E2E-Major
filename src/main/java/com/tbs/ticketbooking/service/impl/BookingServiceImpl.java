@@ -61,6 +61,9 @@ public class BookingServiceImpl implements BookingService {
     @Value("${booking.payment.timeout-minutes}")
     private int paymentTimeoutMinutes;
 
+    @Value("${booking.cancellation.cutoff-hours:2}")
+    private int cancellationCutoffHours;
+
     // ────────────────────────────────────────────────────────────────
     // RESERVE SEATS
     // ────────────────────────────────────────────────────────────────
@@ -225,13 +228,44 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = bookingRepository.findByIdAndUserId(bookingId, userId)
             .orElseThrow(() -> BookingException.notFound("Booking", bookingId));
 
-        if (booking.getStatus() == Booking.BookingStatus.CONFIRMED) {
-            throw new BookingException("Confirmed bookings cannot be cancelled via this endpoint. Contact support.",
-                org.springframework.http.HttpStatus.BAD_REQUEST);
-        }
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
             throw new BookingException("Booking is already cancelled.",
                 org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        if (booking.getStatus() == Booking.BookingStatus.FAILED) {
+            throw new BookingException("Failed bookings cannot be cancelled.",
+                org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+
+        if (booking.getStatus() == Booking.BookingStatus.CONFIRMED) {
+            // Cutoff check: cancellations permitted up to cancellationCutoffHours before showtime
+            Event event = booking.getEvent();
+            if (event != null && event.getEventDate() != null) {
+                Instant now = Instant.now();
+                if (now.isAfter(event.getEventDate())) {
+                    throw new BookingException(
+                        "Cannot cancel booking for an event that has already started or occurred.",
+                        org.springframework.http.HttpStatus.BAD_REQUEST);
+                }
+                Instant cutoffTime = event.getEventDate().minus(cancellationCutoffHours, ChronoUnit.HOURS);
+                if (now.isAfter(cutoffTime)) {
+                    throw new BookingException(
+                        "Cancellations are only permitted up to " + cancellationCutoffHours + " hour(s) before showtime.",
+                        org.springframework.http.HttpStatus.BAD_REQUEST);
+                }
+            }
+
+            // Generate automated mock refund reference
+            String refundRef = "REF-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            booking.setRefundStatus("REFUNDED");
+            booking.setRefundRef(refundRef);
+            booking.setRefundAmount(booking.getTotalAmount());
+            log.info("Automated refund processed: bookingId={} refundRef={} amount={}",
+                bookingId, refundRef, booking.getTotalAmount());
+        } else if (booking.getStatus() == Booking.BookingStatus.PENDING) {
+            booking.setRefundStatus("NOT_APPLICABLE");
+            booking.setRefundRef(null);
+            booking.setRefundAmount(BigDecimal.ZERO);
         }
 
         releaseBookingSeats(booking);
@@ -266,22 +300,26 @@ public class BookingServiceImpl implements BookingService {
     // INTERNAL HELPERS
     // ────────────────────────────────────────────────────────────────
 
-    /** Release RESERVED seats back to AVAILABLE and restore event counter. */
+    /** Release RESERVED or BOOKED seats back to AVAILABLE and restore event counter. */
     void releaseBookingSeats(Booking booking) {
         List<Seat> seats = booking.getSeats();
-        seats.stream()
-            .filter(s -> s.getStatus() == Seat.SeatStatus.RESERVED)
-            .forEach(s -> s.setStatus(Seat.SeatStatus.AVAILABLE));
+        long released = 0;
+        for (Seat s : seats) {
+            if (s.getStatus() == Seat.SeatStatus.RESERVED || s.getStatus() == Seat.SeatStatus.BOOKED) {
+                s.setStatus(Seat.SeatStatus.AVAILABLE);
+                released++;
+            }
+        }
         seatRepository.saveAll(seats);
 
         Event event = booking.getEvent();
-        long released = seats.stream()
-            .filter(s -> s.getStatus() == Seat.SeatStatus.AVAILABLE).count();
-        event.setAvailableSeats((int)(event.getAvailableSeats() + released));
-        if (event.getStatus() == Event.EventStatus.SOLD_OUT && event.getAvailableSeats() > 0) {
-            event.setStatus(Event.EventStatus.ACTIVE);
+        if (event != null && released > 0) {
+            event.setAvailableSeats((int) (event.getAvailableSeats() + released));
+            if (event.getStatus() == Event.EventStatus.SOLD_OUT && event.getAvailableSeats() > 0) {
+                event.setStatus(Event.EventStatus.ACTIVE);
+            }
+            eventRepository.save(event);
         }
-        eventRepository.save(event);
     }
 
     /** Stub — replace with Stripe / Razorpay / PayU SDK call. */
@@ -292,21 +330,50 @@ public class BookingServiceImpl implements BookingService {
     private BookingDto.BookingResponse toResponse(Booking b) {
         BookingDto.BookingResponse resp = new BookingDto.BookingResponse();
         resp.setId(b.getId());
-        resp.setEventId(b.getEvent().getId());
-        resp.setEventName(b.getEvent().getName());
         resp.setStatus(b.getStatus().name());
         resp.setTotalAmount(b.getTotalAmount());
         resp.setExpiresAt(b.getExpiresAt());
         resp.setConfirmedAt(b.getConfirmedAt());
-        resp.setSeats(b.getSeats().stream().map(s -> {
-            BookingDto.SeatInfo si = new BookingDto.SeatInfo();
-            si.setId(s.getId());
-            si.setSeatNumber(s.getSeatNumber());
-            si.setSection(s.getSection());
-            si.setSeatType(s.getSeatType().name());
-            si.setStatus(s.getStatus().name());
-            return si;
-        }).toList());
+        resp.setCreatedAt(b.getCreatedAt());
+        resp.setCancelledAt(b.getCancelledAt());
+        resp.setPaymentRef(b.getPaymentRef());
+
+        if (b.getUser() != null) {
+            resp.setUserId(b.getUser().getId());
+            resp.setUsername(b.getUser().getUsername());
+        }
+        resp.setRefundStatus(b.getRefundStatus());
+        resp.setRefundRef(b.getRefundRef());
+        resp.setRefundAmount(b.getRefundAmount());
+
+        boolean canCancel = false;
+        if (b.getStatus() == Booking.BookingStatus.CONFIRMED && b.getEvent() != null && b.getEvent().getEventDate() != null) {
+            Instant cutoff = b.getEvent().getEventDate().minus(cancellationCutoffHours, ChronoUnit.HOURS);
+            canCancel = Instant.now().isBefore(cutoff);
+        } else if (b.getStatus() == Booking.BookingStatus.PENDING) {
+            canCancel = true;
+        }
+        resp.setCanCancel(canCancel);
+
+        if (b.getEvent() != null) {
+            resp.setEventId(b.getEvent().getId());
+            resp.setEventName(b.getEvent().getName());
+            resp.setVenue(b.getEvent().getVenue());
+            resp.setEventDate(b.getEvent().getEventDate());
+            resp.setImageUrl(b.getEvent().getImageUrl());
+        }
+
+        if (b.getSeats() != null) {
+            resp.setSeats(b.getSeats().stream().map(s -> {
+                BookingDto.SeatInfo si = new BookingDto.SeatInfo();
+                si.setId(s.getId());
+                si.setSeatNumber(s.getSeatNumber());
+                si.setSection(s.getSection());
+                si.setSeatType(s.getSeatType() != null ? s.getSeatType().name() : null);
+                si.setStatus(s.getStatus() != null ? s.getStatus().name() : null);
+                return si;
+            }).toList());
+        }
         return resp;
     }
 }

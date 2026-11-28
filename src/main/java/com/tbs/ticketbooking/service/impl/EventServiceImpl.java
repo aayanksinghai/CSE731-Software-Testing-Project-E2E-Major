@@ -22,6 +22,7 @@ public class EventServiceImpl {
 
     private final EventRepository eventRepository;
     private final SeatRepository  seatRepository;
+    private final BookingExpiryScheduler bookingExpiryScheduler;
 
     @Transactional(readOnly = true)
     public Page<Event> getAvailableEvents(Pageable pageable) {
@@ -35,10 +36,13 @@ public class EventServiceImpl {
             .orElseThrow(() -> BookingException.notFound("Event", id));
     }
 
-    @Transactional(readOnly = true)
-    public List<Event> getAvailableSeats(UUID eventId) {
+    @Transactional
+    public List<Seat> getAvailableSeats(UUID eventId) {
         getEventById(eventId); // validates event exists
-        return seatRepository.findByEventIdAndStatus(eventId, Seat.SeatStatus.AVAILABLE);
+        try {
+            bookingExpiryScheduler.releaseExpiredReservations();
+        } catch (Exception ignored) {}
+        return seatRepository.findByEventId(eventId);
     }
 
     @Transactional(readOnly = true)
