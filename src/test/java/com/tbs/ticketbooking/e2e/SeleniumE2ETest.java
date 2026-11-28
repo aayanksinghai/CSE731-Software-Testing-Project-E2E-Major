@@ -129,20 +129,33 @@ class SeleniumE2ETest {
             ev.setDescription("Automated E2E Test Screening");
             ev.setVenue("IMAX E2E Arena, Bangalore");
             ev.setEventDate(Instant.now().plus(7, ChronoUnit.DAYS));
-            ev.setTotalSeats(10);
-            ev.setAvailableSeats(10);
+            ev.setTotalSeats(50);
+            ev.setAvailableSeats(50);
             ev.setPrice(BigDecimal.valueOf(250));
             ev.setStatus(Event.EventStatus.ACTIVE);
             ev = eventRepository.save(ev);
 
-            for (int i = 1; i <= 10; i++) {
-                Seat s = new Seat();
-                s.setEvent(ev);
-                s.setSeatNumber("A" + i);
-                s.setSection("Regular");
-                s.setSeatType(Seat.SeatType.STANDARD);
-                s.setStatus(Seat.SeatStatus.AVAILABLE);
-                seatRepository.save(s);
+            String[] rows = {"A", "B", "C", "D", "E"};
+            for (String row : rows) {
+                String section = switch (row) {
+                    case "A" -> "VIP";
+                    case "B" -> "Premium";
+                    default -> "Standard";
+                };
+                Seat.SeatType seatType = switch (row) {
+                    case "A" -> Seat.SeatType.VIP;
+                    case "B" -> Seat.SeatType.PREMIUM;
+                    default -> Seat.SeatType.STANDARD;
+                };
+                for (int col = 1; col <= 10; col++) {
+                    Seat s = new Seat();
+                    s.setEvent(ev);
+                    s.setSeatNumber(row + col);
+                    s.setSection(section);
+                    s.setSeatType(seatType);
+                    s.setStatus(Seat.SeatStatus.AVAILABLE);
+                    seatRepository.save(s);
+                }
             }
         }
 
