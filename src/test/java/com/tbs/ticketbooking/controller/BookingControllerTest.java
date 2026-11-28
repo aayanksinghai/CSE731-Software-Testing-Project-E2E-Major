@@ -216,4 +216,30 @@ class BookingControllerTest {
                 .content("{\"code\":\"BOGUS\"}"))
             .andExpect(status().isNotFound());
     }
+
+    @Test
+    @WithMockUser(username = "testuser")
+    @DisplayName("POST /api/bookings/reserve — boundary: 0 seats → 400 Validation Error")
+    void reserve_ZeroSeats_Returns400() throws Exception {
+        mockMvc.perform(post("/api/bookings/reserve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"eventId\":\"" + UUID.randomUUID() + "\",\"seatIds\":[]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Validation Error"));
+    }
+
+    @Test
+    @WithMockUser(username = "testuser")
+    @DisplayName("POST /api/bookings/reserve — boundary: 11 seats (exceeds max=10) → 400")
+    void reserve_ElevenSeats_Returns400() throws Exception {
+        var ids = java.util.stream.IntStream.range(0, 11)
+            .mapToObj(i -> "\"" + UUID.randomUUID() + "\"")
+            .collect(java.util.stream.Collectors.joining(","));
+
+        mockMvc.perform(post("/api/bookings/reserve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"eventId\":\"" + UUID.randomUUID() + "\",\"seatIds\":[" + ids + "]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Validation Error"));
+    }
 }

@@ -44,7 +44,8 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errors = ex.getBindingResult().getFieldErrors().stream()
             .collect(Collectors.toMap(FieldError::getField,
-                f -> f.getDefaultMessage() == null ? "invalid" : f.getDefaultMessage()));
+                f -> f.getDefaultMessage() == null ? "invalid" : f.getDefaultMessage(),
+                (a, b) -> a + "; " + b));
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
             HttpStatus.BAD_REQUEST, "Validation failed");
         pd.setTitle("Validation Error");
