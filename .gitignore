@@ -1,0 +1,23 @@
+# Maven build directory
+target/
+*.class
+
+# Maven wrapper files
+.mvn/
+
+# Log files & scratch output
+*.log
+test_output.txt
+mvn_version.txt
+
+# IDE configuration files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS generated files
+.DS_Store
+Thumbs.db
