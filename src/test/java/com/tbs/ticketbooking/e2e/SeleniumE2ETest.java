@@ -494,4 +494,67 @@ class SeleniumE2ETest {
         assertThat(driver.findElement(By.id("statCancelled")).getText()).isEqualTo("1");
         pauseForVisual();
     }
+
+    // ── E2E-12 [Client-Side Bypass]: Direct Protected URL Without Session ────
+
+    @Test
+    @Order(12)
+    @DisplayName("E2E-12 [Client-Side Bypass]: Direct access to my-bookings.html without token redirects to login")
+    void e2e12_DirectProtectedUrlWithoutSessionRedirects() {
+        driver.get(baseUrl() + "/login.html");
+        ((JavascriptExecutor) driver).executeScript("localStorage.clear(); sessionStorage.clear();");
+
+        driver.get(baseUrl() + "/my-bookings.html");
+        wait.until(ExpectedConditions.urlContains("login.html"));
+        assertThat(driver.getCurrentUrl()).contains("login.html");
+        pauseForVisual();
+    }
+
+    // ── E2E-13 [Session Tampering]: Forged JWT Token in localStorage ─────────
+
+    @Test
+    @Order(13)
+    @DisplayName("E2E-13 [Session Tampering]: Forged JWT in localStorage triggers 401 -> session wipe & expired redirect")
+    void e2e13_ForgedJwtInLocalStorageWipesSession() {
+        driver.get(baseUrl() + "/login.html");
+        ((JavascriptExecutor) driver).executeScript(
+            "localStorage.setItem('token', 'forged.invalid.jwt.token');" +
+            "localStorage.setItem('user', JSON.stringify({username: 'attacker'}));" +
+            "localStorage.setItem('tbs_last_active', Date.now().toString());"
+        );
+
+        driver.get(baseUrl() + "/my-bookings.html");
+
+        wait.until(ExpectedConditions.urlContains("timeout=expired"));
+        WebElement banner = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("timeoutBanner")));
+        assertThat(banner.getText()).containsIgnoringCase("Session Expired");
+
+        Object remainingToken = ((JavascriptExecutor) driver).executeScript("return localStorage.getItem('token');");
+        assertThat(remainingToken).isNull();
+        pauseForVisual();
+    }
+
+    // ── E2E-14 [Session Data]: Expired Inactivity Timestamp Auto-Logout ──────
+
+    @Test
+    @Order(14)
+    @DisplayName("E2E-14 [Session Data]: Stale tbs_last_active triggers inactivity auto-logout & wipes token")
+    void e2e14_StaleLastActiveTriggersInactivityLogout() {
+        driver.get(baseUrl() + "/index.html");
+        ((JavascriptExecutor) driver).executeScript(
+            "localStorage.setItem('tbs_last_active', (Date.now() - 20 * 60 * 1000).toString());" +
+            "localStorage.setItem('user', JSON.stringify({username: 'idleuser'}));" +
+            "localStorage.setItem('token', 'dummy-active-session-token');"
+        );
+
+        driver.navigate().refresh();
+
+        wait.until(ExpectedConditions.urlContains("timeout=inactivity"));
+        WebElement banner = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("timeoutBanner")));
+        assertThat(banner.getText()).containsIgnoringCase("inactivity");
+
+        Object remainingToken = ((JavascriptExecutor) driver).executeScript("return localStorage.getItem('token');");
+        assertThat(remainingToken).isNull();
+        pauseForVisual();
+    }
 }

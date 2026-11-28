@@ -316,7 +316,11 @@ async function loadBookings() {
       }
     });
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
+      // session-manager.js fetch interceptor already redirects to login.html?timeout=expired
+      return;
+    }
+    if (res.status === 403) {
       logout();
       return;
     }
