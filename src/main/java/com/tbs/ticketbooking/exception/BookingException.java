@@ -29,4 +29,12 @@ public class BookingException extends RuntimeException {
             "System is busy processing another reservation for these seats. Please retry.",
             HttpStatus.TOO_MANY_REQUESTS);
     }
+
+    public static BookingException conflict(String message) {
+        return new BookingException(message, HttpStatus.CONFLICT);
+    }
+
+    public static BookingException forbidden(String message) {
+        return new BookingException(message, HttpStatus.FORBIDDEN);
+    }
 }

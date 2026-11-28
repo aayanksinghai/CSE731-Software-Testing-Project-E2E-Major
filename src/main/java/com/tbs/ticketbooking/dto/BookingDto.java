@@ -37,6 +37,7 @@ public class BookingDto {
         private BigDecimal totalAmount;
         private BigDecimal originalAmount;
         private BigDecimal discountAmount;
+        private BigDecimal amountDue;       // what the user actually pays (totalAmount - discountAmount)
         private String couponCode;
         private Instant expiresAt;
         private Instant confirmedAt;

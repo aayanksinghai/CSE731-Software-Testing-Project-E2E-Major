@@ -356,6 +356,8 @@ public class BookingServiceImpl implements BookingService {
         resp.setTotalAmount(b.getTotalAmount());
         resp.setOriginalAmount(b.getOriginalAmount() != null ? b.getOriginalAmount() : b.getTotalAmount());
         resp.setDiscountAmount(b.getDiscountAmount() != null ? b.getDiscountAmount() : BigDecimal.ZERO);
+        // amountDue = what user actually pays = totalAmount (already includes discount)
+        resp.setAmountDue(b.getTotalAmount() != null ? b.getTotalAmount() : BigDecimal.ZERO);
         resp.setCouponCode(b.getCouponCode());
         resp.setExpiresAt(b.getExpiresAt());
         resp.setConfirmedAt(b.getConfirmedAt());

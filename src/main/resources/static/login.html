@@ -132,7 +132,7 @@ input::placeholder{color:#555;}
 </div>
 
 <script>
-const API = 'http://localhost:8080/api';
+const API = `${window.location.origin}/api`;
 
 function switchTab(tab) {
   const isLogin = tab === 'login';

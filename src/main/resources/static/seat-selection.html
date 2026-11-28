@@ -283,7 +283,7 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
 <div class="toast" id="toast"></div>
 
 <script>
-const API = 'http://localhost:8080/api';
+const API = `${window.location.origin}/api`;
 const params = new URLSearchParams(location.search);
 const eventId = params.get('id');
 let event = null;
