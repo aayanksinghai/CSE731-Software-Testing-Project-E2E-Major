@@ -26,20 +26,22 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * End-to-End Web Automation Tests using Selenium WebDriver (Headless Chrome).
+ * End-to-End Web Automation Demo & Verification Suite using Selenium WebDriver.
  *
- * Boots an embedded Spring Boot server on a random port with H2 + MockRedis,
- * seeds an active movie event, seats, and promo coupon, then drives Chrome
- * through the complete user journey.
+ * Demonstrates Positive, Negative, and Edge-Case scenarios in a visible Chrome
+ * browser at a human-readable pace (default 900ms pause between key actions).
  *
- * Run via:
+ * Run live visible demo:
  *   .\mvnw.cmd test "-Dtest=SeleniumE2ETest" "-DexcludedGroups=none"
+ *
+ * Run fast headless (CI):
+ *   .\mvnw.cmd test "-Dtest=SeleniumE2ETest" "-DexcludedGroups=none" "-Dselenium.headless=true"
  */
 @Tag("e2e")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DisplayName("Selenium Web Automation E2E Tests")
+@DisplayName("Selenium Web Automation — Positive, Negative & Edge-Case Demo")
 class SeleniumE2ETest {
 
     private static final String TEST_USER = "seluser" + (System.currentTimeMillis() % 100000);
@@ -57,6 +59,7 @@ class SeleniumE2ETest {
     private static WebDriverWait wait;
     private static boolean seeded = false;
     private static long slowMoMs = 0;
+    private static String seatSelectionUrl = null;
 
     @Autowired EventRepository eventRepository;
     @Autowired SeatRepository seatRepository;
@@ -65,7 +68,7 @@ class SeleniumE2ETest {
     @BeforeAll
     static void initBrowser() {
         boolean headless = Boolean.parseBoolean(System.getProperty("selenium.headless", "false"));
-        slowMoMs = Long.parseLong(System.getProperty("selenium.slowMoMs", headless ? "0" : "450"));
+        slowMoMs = Long.parseLong(System.getProperty("selenium.slowMoMs", headless ? "0" : "1800"));
 
         ChromeOptions opts = new ChromeOptions();
         if (headless) {
@@ -85,6 +88,21 @@ class SeleniumE2ETest {
         if (slowMoMs > 0) {
             try {
                 Thread.sleep(slowMoMs);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static void typeSlowly(WebElement el, String text) {
+        if (slowMoMs <= 0) {
+            el.sendKeys(text);
+            return;
+        }
+        for (char ch : text.toCharArray()) {
+            el.sendKeys(String.valueOf(ch));
+            try {
+                Thread.sleep(70);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
@@ -142,95 +160,156 @@ class SeleniumE2ETest {
             c.setValidUntil(Instant.now().plus(30, ChronoUnit.DAYS));
             couponRepository.save(c);
         }
+
+        if (couponRepository.findByCodeIgnoreCase("EXPIRED50").isEmpty()) {
+            Coupon expired = new Coupon();
+            expired.setCode("EXPIRED50");
+            expired.setDescription("Expired promo code for negative testing");
+            expired.setDiscountType(Coupon.DiscountType.PERCENTAGE);
+            expired.setDiscountValue(BigDecimal.valueOf(50));
+            expired.setMaxDiscountAmount(BigDecimal.valueOf(150));
+            expired.setMinOrderAmount(BigDecimal.valueOf(100));
+            expired.setMaxUsesPerUser(5);
+            expired.setActive(true);
+            expired.setValidFrom(Instant.now().minus(30, ChronoUnit.DAYS));
+            expired.setValidUntil(Instant.now().minus(1, ChronoUnit.DAYS));
+            couponRepository.save(expired);
+        }
     }
 
-    // ── E2E-01: Session Timeout Banner ───────────────────────────────────────
+    // ── E2E-01 [Negative/Security]: Session Timeout Banner ───────────────────
 
     @Test
     @Order(1)
-    @DisplayName("E2E-01: Login page displays inactivity timeout banner when ?timeout=1")
+    @DisplayName("E2E-01 [Security]: Inactivity timeout banner displayed on ?timeout=inactivity")
     void e2e01_TimeoutBannerDisplayed() {
-        driver.get(baseUrl() + "/login.html?timeout=1");
+        driver.get(baseUrl() + "/login.html?timeout=inactivity");
         WebElement banner = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("timeoutBanner")));
         assertThat(banner.isDisplayed()).isTrue();
         assertThat(banner.getText()).containsIgnoringCase("inactivity");
+        pauseForVisual();
     }
 
-    // ── E2E-02: Weak Password & Live Strength Meter ──────────────────────────
+    // ── E2E-02 [Negative/BVA]: Weak Password Meter & Rejection ───────────────
 
     @Test
     @Order(2)
-    @DisplayName("E2E-02: Register tab shows Weak meter and rejects weak password")
+    @DisplayName("E2E-02 [Negative/BVA]: Weak password triggers Weak meter & validation error")
     void e2e02_WeakPasswordMeterAndRejection() {
         driver.get(baseUrl() + "/login.html");
         wait.until(ExpectedConditions.elementToBeClickable(By.id("tabRegister"))).click();
 
-        WebElement regUser = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("regUsername")));
-        regUser.sendKeys("weakuser");
-        driver.findElement(By.id("regEmail")).sendKeys("weak@test.com");
-
-        WebElement regPwd = driver.findElement(By.id("regPassword"));
-        regPwd.sendKeys("weakpass");
+        typeSlowly(wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("regUsername"))), "weakuser");
+        typeSlowly(driver.findElement(By.id("regEmail")), "weak@test.com");
+        typeSlowly(driver.findElement(By.id("regPassword")), "weakpass");
 
         WebElement meter = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("pwdMeterWrap")));
         assertThat(meter.isDisplayed()).isTrue();
         assertThat(driver.findElement(By.id("pwdStrengthText")).getText()).containsIgnoringCase("Weak");
+        pauseForVisual();
 
         driver.findElement(By.id("registerBtn")).click();
 
-        // Should stay on login.html and display error or keep form visible
+        WebElement err = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("msgError")));
+        assertThat(err.isDisplayed()).isTrue();
         assertThat(driver.getCurrentUrl()).contains("login.html");
+        pauseForVisual();
     }
 
-    // ── E2E-03: Register Strong User & Redirect ──────────────────────────────
+    // ── E2E-03 [Positive]: Register Strong Password User ─────────────────────
 
     @Test
     @Order(3)
-    @DisplayName("E2E-03: Register with strong password succeeds and redirects to index.html")
+    @DisplayName("E2E-03 [Positive]: Register with strong password succeeds")
     void e2e03_RegisterStrongUser() {
         driver.get(baseUrl() + "/login.html");
         wait.until(ExpectedConditions.elementToBeClickable(By.id("tabRegister"))).click();
 
-        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("regUsername"))).sendKeys(TEST_USER);
-        driver.findElement(By.id("regEmail")).sendKeys(TEST_EMAIL);
-
-        WebElement regPwd = driver.findElement(By.id("regPassword"));
-        regPwd.sendKeys(TEST_PASS);
+        typeSlowly(wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("regUsername"))), TEST_USER);
+        typeSlowly(driver.findElement(By.id("regEmail")), TEST_EMAIL);
+        typeSlowly(driver.findElement(By.id("regPassword")), TEST_PASS);
 
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.id("pwdStrengthText"), "Strong"));
+        pauseForVisual();
+
         driver.findElement(By.id("registerBtn")).click();
 
         WebElement successMsg = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("msgSuccess")));
         assertThat(successMsg.getText()).containsIgnoringCase("Account created");
-        // Auto-switches back to login tab after 1.5s
+        pauseForVisual();
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("loginForm")));
     }
 
-    // ── E2E-04: Login Flow ───────────────────────────────────────────────────
+    // ── E2E-04 [Negative]: Duplicate Username Registration ───────────────────
 
     @Test
     @Order(4)
-    @DisplayName("E2E-04: Sign in with registered credentials redirects to index.html")
-    void e2e04_LoginFlow() {
+    @DisplayName("E2E-04 [Negative]: Duplicate username registration shows conflict error")
+    void e2e04_DuplicateUsernameRejected() {
+        driver.get(baseUrl() + "/login.html");
+        wait.until(ExpectedConditions.elementToBeClickable(By.id("tabRegister"))).click();
+
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("regUsername"))).sendKeys(TEST_USER);
+        driver.findElement(By.id("regEmail")).sendKeys("another_" + TEST_EMAIL);
+        driver.findElement(By.id("regPassword")).sendKeys(TEST_PASS);
+        pauseForVisual();
+
+        driver.findElement(By.id("registerBtn")).click();
+
+        WebElement err = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("msgError")));
+        assertThat(err.isDisplayed()).isTrue();
+        assertThat(err.getText()).containsIgnoringCase("taken");
+        pauseForVisual();
+    }
+
+    // ── E2E-05 [Negative]: Wrong Password Login ──────────────────────────────
+
+    @Test
+    @Order(5)
+    @DisplayName("E2E-05 [Negative]: Wrong password login displays authentication error")
+    void e2e05_WrongPasswordLoginRejected() {
         driver.get(baseUrl() + "/login.html");
         ((JavascriptExecutor) driver).executeScript("localStorage.clear();");
         driver.get(baseUrl() + "/login.html");
 
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("loginUsername"))).sendKeys(TEST_USER);
+        driver.findElement(By.id("loginPassword")).sendKeys("WrongPass9!");
+        pauseForVisual();
+
+        driver.findElement(By.id("loginBtn")).click();
+
+        WebElement err = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("msgError")));
+        assertThat(err.isDisplayed()).isTrue();
+        assertThat(driver.getCurrentUrl()).contains("login.html");
+        pauseForVisual();
+    }
+
+    // ── E2E-06 [Positive]: Valid Login Flow ──────────────────────────────────
+
+    @Test
+    @Order(6)
+    @DisplayName("E2E-06 [Positive]: Sign in with valid credentials redirects to index.html")
+    void e2e06_LoginFlow() {
+        driver.get(baseUrl() + "/login.html");
+
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("loginUsername"))).sendKeys(TEST_USER);
         driver.findElement(By.id("loginPassword")).sendKeys(TEST_PASS);
+        pauseForVisual();
+
         driver.findElement(By.id("loginBtn")).click();
 
         wait.until(ExpectedConditions.urlContains("index.html"));
         WebElement navMyBookings = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("navMyBookings")));
         assertThat(navMyBookings.isDisplayed()).isTrue();
+        pauseForVisual();
     }
 
-    // ── E2E-05: Browse & Search Movies on Home Page ──────────────────────────
+    // ── E2E-07 [Negative + Positive]: Empty Search & Matching Movie Search ───
 
     @Test
-    @Order(5)
-    @DisplayName("E2E-05: Home page loads movie cards, filters by search, and navigates to seat selection")
-    void e2e05_BrowseAndSearchMovies() {
+    @Order(7)
+    @DisplayName("E2E-07 [Negative + Positive]: Empty search shows No events found; valid search opens seat selection")
+    void e2e07_SearchNegativeAndPositive() {
         driver.get(baseUrl() + "/index.html");
 
         List<WebElement> cards = wait.until(
@@ -238,28 +317,36 @@ class SeleniumE2ETest {
         );
         assertThat(cards).isNotEmpty();
 
+        // Negative search: non-existent movie
         WebElement search = driver.findElement(By.id("searchInput"));
+        search.sendKeys("NonExistentMovieXYZ");
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(By.id("eventsGrid"), "No events found"));
+        pauseForVisual();
+
+        // Positive search: Selenium Blockbuster
+        search.clear();
         search.sendKeys("Selenium Blockbuster");
 
         WebElement matchingCard = wait.until(
             ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".events-grid .card"))
         );
         assertThat(matchingCard.getText()).contains("Selenium Blockbuster");
+        pauseForVisual();
 
         matchingCard.click();
         wait.until(ExpectedConditions.urlContains("seat-selection.html"));
+        seatSelectionUrl = driver.getCurrentUrl();
+        pauseForVisual();
     }
 
-    // ── E2E-06: Seat Selection, Coupon Apply & Remove (×), and Payment ───────
+    // ── E2E-08 [Negative + Edge + Positive]: Seat Lock, Invalid/Expired/Valid Coupon, Remove ×, Pay
 
     @Test
-    @Order(6)
-    @DisplayName("E2E-06: Select 2 seats, lock via Proceed to Pay, apply & remove coupon, then pay")
-    void e2e06_SeatSelectionCouponAndPayment() {
+    @Order(8)
+    @DisplayName("E2E-08 [Negative/Edge/Positive]: Seat lock, invalid & expired coupons rejected, FIRST50 applied & removed via ×, then paid")
+    void e2e08_SeatSelectionCouponsAndPayment() {
         if (!driver.getCurrentUrl().contains("seat-selection.html")) {
-            driver.get(baseUrl() + "/index.html");
-            wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".events-grid .card"))).click();
-            wait.until(ExpectedConditions.urlContains("seat-selection.html"));
+            driver.get(seatSelectionUrl != null ? seatSelectionUrl : baseUrl() + "/index.html");
         }
 
         List<WebElement> availableSeats = wait.until(
@@ -283,11 +370,28 @@ class SeleniumE2ETest {
         pauseForVisual();
 
         String originalTotal = driver.findElement(By.id("mTotal")).getText();
-
-        // Apply promo code FIRST50
         WebElement couponInput = driver.findElement(By.id("couponInput"));
-        couponInput.sendKeys("FIRST50");
-        driver.findElement(By.id("btnApplyCoupon")).click();
+        WebElement applyBtn = driver.findElement(By.id("btnApplyCoupon"));
+
+        // Negative 1: Unknown promo code
+        typeSlowly(couponInput, "INVALID99");
+        applyBtn.click();
+        WebElement couponMsg = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("couponMessage")));
+        assertThat(couponMsg.getText()).isNotBlank();
+        pauseForVisual();
+
+        // Negative 2: Expired promo code (EXPIRED50)
+        couponInput.clear();
+        typeSlowly(couponInput, "EXPIRED50");
+        applyBtn.click();
+        wait.until(d -> couponMsg.getText().toLowerCase().contains("expired"));
+        assertThat(couponMsg.getText()).containsIgnoringCase("expired");
+        pauseForVisual();
+
+        // Positive: Apply valid FIRST50
+        couponInput.clear();
+        typeSlowly(couponInput, "FIRST50");
+        applyBtn.click();
 
         WebElement discountRow = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("discountRow")));
         assertThat(discountRow.isDisplayed()).isTrue();
@@ -295,7 +399,7 @@ class SeleniumE2ETest {
         assertThat(discountedTotal).isNotEqualTo(originalTotal);
         pauseForVisual();
 
-        // Remove coupon using the × button and verify total restores
+        // Edge Case: Remove coupon via × button and verify total restores
         WebElement clearBtn = wait.until(ExpectedConditions.elementToBeClickable(By.id("btnClearCoupon")));
         clearBtn.click();
         wait.until(ExpectedConditions.invisibilityOfElementLocated(By.id("discountRow")));
@@ -304,22 +408,20 @@ class SeleniumE2ETest {
 
         // Re-apply FIRST50 and Pay
         couponInput.sendKeys("FIRST50");
-        driver.findElement(By.id("btnApplyCoupon")).click();
+        applyBtn.click();
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("discountRow")));
         pauseForVisual();
 
         driver.findElement(By.id("payBtn")).click();
-
-        // Redirects to booking-confirmation.html
         wait.until(ExpectedConditions.urlContains("booking-confirmation.html"));
     }
 
-    // ── E2E-07: E-Ticket Verification ────────────────────────────────────────
+    // ── E2E-09 [Positive]: E-Ticket & QR Code Verification ───────────────────
 
     @Test
-    @Order(7)
-    @DisplayName("E2E-07: E-Ticket displays Confirmed badge, Booking ID, non-zero Paid Amount, and QR code")
-    void e2e07_ETicketVerification() {
+    @Order(9)
+    @DisplayName("E2E-09 [Positive]: E-Ticket displays Confirmed badge, Booking ID, non-zero Paid Amount & QR code")
+    void e2e09_ETicketVerification() {
         assertThat(driver.getCurrentUrl()).contains("booking-confirmation.html");
 
         WebElement badge = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("ticketStatusBadge")));
@@ -334,31 +436,47 @@ class SeleniumE2ETest {
 
         WebElement qrBox = driver.findElement(By.id("qrContainer"));
         assertThat(qrBox.isDisplayed()).isTrue();
+        pauseForVisual();
     }
 
-    // ── E2E-08: My Bookings & Ticket Cancellation ────────────────────────────
+    // ── E2E-10 [Edge Case / BUG-006]: Booked Seats Disabled in Place ─────────
 
     @Test
-    @Order(8)
-    @DisplayName("E2E-08: My Bookings lists confirmed ticket and supports cancellation with refund")
-    void e2e08_MyBookingsAndCancelTicket() {
+    @Order(10)
+    @DisplayName("E2E-10 [Edge Case]: Booked seats remain in layout as disabled (.seat.booked)")
+    void e2e10_BookedSeatsRemainDisabledInGrid() {
+        Assumptions.assumeTrue(seatSelectionUrl != null, "Seat selection URL not captured");
+        driver.get(seatSelectionUrl);
+
+        List<WebElement> bookedSeats = wait.until(
+            ExpectedConditions.numberOfElementsToBeMoreThan(By.cssSelector(".seat.booked"), 1)
+        );
+        assertThat(bookedSeats).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(bookedSeats.get(0).isEnabled()).isFalse();
+        pauseForVisual();
+    }
+
+    // ── E2E-11 [Positive]: My Bookings & Ticket Cancellation ─────────────────
+
+    @Test
+    @Order(11)
+    @DisplayName("E2E-11 [Positive]: My Bookings lists confirmed ticket and supports cancellation with refund")
+    void e2e11_MyBookingsAndCancelTicket() {
         driver.get(baseUrl() + "/my-bookings.html");
 
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.id("statConfirmed"), "1"));
         assertThat(driver.findElement(By.id("statConfirmed")).getText()).isEqualTo("1");
+        pauseForVisual();
 
-        // Click the active Cancel Ticket button on the booking card
         WebElement cancelBtn = wait.until(
             ExpectedConditions.elementToBeClickable(By.cssSelector(".btn-cancel-ticket:not(.disabled)"))
         );
         cancelBtn.click();
 
-        // Confirm cancellation in modal
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("#cancelModal.active")));
         pauseForVisual();
         wait.until(ExpectedConditions.elementToBeClickable(By.id("btnConfirmCancel"))).click();
 
-        // Wait for stats to update: Confirmed -> 0, Cancelled -> 1
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.id("statCancelled"), "1"));
         assertThat(driver.findElement(By.id("statCancelled")).getText()).isEqualTo("1");
         pauseForVisual();
