@@ -35,6 +35,9 @@ public class BookingDto {
         private String eventName;
         private String status;
         private BigDecimal totalAmount;
+        private BigDecimal originalAmount;
+        private BigDecimal discountAmount;
+        private String couponCode;
         private Instant expiresAt;
         private Instant confirmedAt;
         private Instant createdAt;

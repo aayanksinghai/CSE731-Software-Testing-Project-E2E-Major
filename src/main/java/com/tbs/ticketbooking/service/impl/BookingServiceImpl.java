@@ -50,6 +50,8 @@ public class BookingServiceImpl implements BookingService {
     private final EventRepository    eventRepository;
     private final UserRepository     userRepository;
     private final RedissonClient     redissonClient;
+    private final com.tbs.ticketbooking.repository.CouponRepository couponRepository;
+    private final com.tbs.ticketbooking.repository.CouponUsageRepository couponUsageRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
     @org.springframework.context.annotation.Lazy
@@ -154,6 +156,8 @@ public class BookingServiceImpl implements BookingService {
             .user(user)
             .event(event)
             .status(Booking.BookingStatus.PENDING)
+            .originalAmount(total)
+            .discountAmount(BigDecimal.ZERO)
             .totalAmount(total)
             .seats(seats)
             .expiresAt(Instant.now().plus(reservationTtlMinutes, ChronoUnit.MINUTES))
@@ -214,6 +218,21 @@ public class BookingServiceImpl implements BookingService {
         booking.setExpiresAt(null);
         bookingRepository.save(booking);
 
+        // Record coupon redemption if a discount was applied
+        if (booking.getCouponCode() != null && booking.getDiscountAmount() != null && booking.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+            couponRepository.findByCodeIgnoreCase(booking.getCouponCode()).ifPresent(coupon -> {
+                com.tbs.ticketbooking.entity.CouponUsage usage = com.tbs.ticketbooking.entity.CouponUsage.builder()
+                        .coupon(coupon)
+                        .user(booking.getUser())
+                        .booking(booking)
+                        .discountAmount(booking.getDiscountAmount())
+                        .build();
+                couponUsageRepository.save(usage);
+                log.info("Coupon redemption recorded: bookingId={} coupon={} userId={}",
+                        booking.getId(), coupon.getCode(), booking.getUser().getId());
+            });
+        }
+
         log.info("Payment confirmed: bookingId={} paymentRef={}", booking.getId(), request.getPaymentRef());
         return toResponse(booking);
     }
@@ -273,6 +292,9 @@ public class BookingServiceImpl implements BookingService {
         booking.setCancelledAt(Instant.now());
         bookingRepository.save(booking);
 
+        // Release any coupon usage associated with this booking
+        couponUsageRepository.deleteByBookingId(booking.getId());
+
         log.info("Booking cancelled: bookingId={} userId={}", bookingId, userId);
         return toResponse(booking);
     }
@@ -327,11 +349,14 @@ public class BookingServiceImpl implements BookingService {
         return paymentRef != null && !paymentRef.isBlank();
     }
 
-    private BookingDto.BookingResponse toResponse(Booking b) {
+    public BookingDto.BookingResponse toResponse(Booking b) {
         BookingDto.BookingResponse resp = new BookingDto.BookingResponse();
         resp.setId(b.getId());
         resp.setStatus(b.getStatus().name());
         resp.setTotalAmount(b.getTotalAmount());
+        resp.setOriginalAmount(b.getOriginalAmount() != null ? b.getOriginalAmount() : b.getTotalAmount());
+        resp.setDiscountAmount(b.getDiscountAmount() != null ? b.getDiscountAmount() : BigDecimal.ZERO);
+        resp.setCouponCode(b.getCouponCode());
         resp.setExpiresAt(b.getExpiresAt());
         resp.setConfirmedAt(b.getConfirmedAt());
         resp.setCreatedAt(b.getCreatedAt());

@@ -98,6 +98,9 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
 .btn-cancel{flex:1;background:rgba(255,255,255,0.06);color:#ccc;border:1px solid var(--border);border-radius:10px;padding:.8rem;font-size:.95rem;font-weight:600;cursor:pointer;font-family:inherit;}
 .btn-cancel:hover{background:rgba(255,255,255,0.1);}
 
+.sample-coupon-chip{background:rgba(255,255,255,0.06);border:1px dashed rgba(245,197,24,0.5);color:var(--gold);padding:.18rem .5rem;border-radius:5px;font-size:.74rem;font-weight:700;cursor:pointer;transition:.2s;font-family:monospace;}
+.sample-coupon-chip:hover{background:rgba(245,197,24,0.15);border-color:var(--gold);transform:scale(1.05);}
+
 /* LOADING */
 .page-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:400px;gap:1rem;color:#666;}
 .spinner{width:40px;height:40px;border:3px solid rgba(255,255,255,0.1);border-top-color:var(--red);border-radius:50%;animation:spin .8s linear infinite;}
@@ -225,11 +228,37 @@ nav{background:rgba(10,10,15,0.95);backdrop-filter:blur(20px);padding:0 5%;heigh
       <i class="fas fa-stopwatch"></i> Hold expires in: <span id="timerCountdown" style="font-family:monospace;font-size:1.15rem;font-weight:800;">10:00</span>
     </div>
     <p id="confirmText" style="color:#aaa;font-size:.88rem;margin-bottom:1rem;">Your seats are locked and temporarily reserved for you. Please complete payment before the timer expires.</p>
+
+    <!-- PROMO CODE SECTION -->
+    <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:.85rem 1rem;margin-bottom:1rem;text-align:left;">
+      <label style="font-size:.78rem;font-weight:600;color:#aaa;text-transform:uppercase;letter-spacing:.8px;display:block;margin-bottom:.4rem;">
+        <i class="fas fa-tag" style="color:var(--gold);margin-right:.3rem;"></i> Have a Promo Code?
+      </label>
+      <div style="display:flex;gap:.5rem;align-items:center;">
+        <div style="position:relative;flex:1;display:flex;align-items:center;">
+          <input type="text" id="couponInput" placeholder="e.g. FIRST50, STUDENT20" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:8px;padding:.5rem 2rem .5rem .8rem;color:#fff;font-size:.85rem;text-transform:uppercase;font-weight:700;outline:none;" oninput="onCouponInputChanged()" onkeyup="if(event.key==='Enter')applyCouponCode()">
+          <button type="button" id="btnClearCoupon" onclick="clearOrRemoveCoupon()" style="position:absolute;right:8px;background:none;border:none;color:#888;cursor:pointer;font-size:1.15rem;font-weight:700;line-height:1;display:none;padding:2px 6px;transition:.2s;" title="Remove / Clear Promo Code">&times;</button>
+        </div>
+        <button type="button" id="btnApplyCoupon" onclick="applyCouponCode()" style="background:var(--red);color:#fff;border:none;border-radius:8px;padding:.5rem 1.1rem;font-size:.82rem;font-weight:700;cursor:pointer;transition:.2s;white-space:nowrap;">Apply</button>
+      </div>
+      <div id="couponMessage" style="font-size:.8rem;margin-top:.4rem;display:none;"></div>
+      <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin-top:.55rem;">
+        <span style="font-size:.72rem;color:#666;">Suggested:</span>
+        <span class="sample-coupon-chip" onclick="setCouponCode('FIRST50')" title="50% off up to ₹150 (Min ₹200)">FIRST50</span>
+        <span class="sample-coupon-chip" onclick="setCouponCode('STUDENT20')" title="20% off up to ₹100 (Min ₹150)">STUDENT20</span>
+        <span class="sample-coupon-chip" onclick="setCouponCode('FLAT100')" title="Flat ₹100 off (Min ₹400)">FLAT100</span>
+      </div>
+    </div>
+
     <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:1.5rem;text-align:left;">
       <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Seats</span><span id="mSeats" style="color:#fff;font-weight:600;">-</span></div>
       <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Subtotal</span><span id="mSubtotal">-</span></div>
       <div style="display:flex;justify-content:space-between;font-size:.85rem;color:#aaa;margin-bottom:.3rem;"><span>Convenience Fee (3%)</span><span id="mFee">-</span></div>
-      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1rem;border-top:1px solid var(--border);padding-top:.5rem;margin-top:.4rem;"><span>Total</span><span id="mTotal" style="color:var(--gold);">-</span></div>
+      <div id="discountRow" style="display:none;justify-content:space-between;font-size:.85rem;color:var(--green);margin-bottom:.3rem;">
+        <span><i class="fas fa-check-circle"></i> Discount (<span id="appliedCouponCode"></span>) <a href="javascript:void(0)" onclick="removeAppliedCoupon()" style="color:#ff6b6b;font-size:.75rem;margin-left:.4rem;text-decoration:none;">(Remove)</a></span>
+        <span id="mDiscount">-₹0.00</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1rem;border-top:1px solid var(--border);padding-top:.5rem;margin-top:.4rem;"><span>Total Payable</span><span id="mTotal" style="color:var(--gold);">-</span></div>
     </div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="cancelReservation()"><i class="fas fa-times"></i> Cancel & Release</button>
@@ -567,7 +596,18 @@ async function proceedToPay() {
     document.getElementById('mSeats').textContent = selectedSeats.map(s => s.seatNumber).join(', ');
     document.getElementById('mSubtotal').textContent = '₹' + subtotal.toLocaleString('en-IN');
     document.getElementById('mFee').textContent = '₹' + fee.toLocaleString('en-IN');
-    document.getElementById('mTotal').textContent = '₹' + (currentReservation.totalAmount ? Number(currentReservation.totalAmount).toLocaleString('en-IN') : total.toLocaleString('en-IN'));
+    
+    const payable = currentReservation.totalAmount ? Number(currentReservation.totalAmount) : total;
+    document.getElementById('mTotal').textContent = '₹' + payable.toLocaleString('en-IN', {minimumFractionDigits: 2});
+    document.getElementById('payBtn').innerHTML = `<i class="fas fa-credit-card"></i> Pay ₹${payable.toLocaleString('en-IN', {minimumFractionDigits: 2})} & Book`;
+
+    // Reset coupon UI state
+    document.getElementById('couponInput').value = '';
+    document.getElementById('btnClearCoupon').style.display = 'none';
+    document.getElementById('couponMessage').style.display = 'none';
+    document.getElementById('discountRow').style.display = 'none';
+    document.getElementById('btnApplyCoupon').textContent = 'Apply';
+    document.getElementById('btnApplyCoupon').disabled = false;
 
     // Start live countdown timer based on reservation expiresAt
     startHoldCountdown(currentReservation.expiresAt);
@@ -615,6 +655,145 @@ function startHoldCountdown(expiresAtIso) {
 
 function closeModal() {
   document.getElementById('confirmModal').classList.remove('show');
+}
+
+function onCouponInputChanged() {
+  const val = (document.getElementById('couponInput').value || '').trim();
+  const clearBtn = document.getElementById('btnClearCoupon');
+  if (val.length > 0) {
+    clearBtn.style.display = 'block';
+  } else {
+    clearBtn.style.display = 'none';
+  }
+}
+
+function setCouponCode(code) {
+  document.getElementById('couponInput').value = code;
+  onCouponInputChanged();
+  applyCouponCode();
+}
+
+async function clearOrRemoveCoupon() {
+  const inputEl = document.getElementById('couponInput');
+  const clearBtn = document.getElementById('btnClearCoupon');
+  const msgEl = document.getElementById('couponMessage');
+  const applyBtn = document.getElementById('btnApplyCoupon');
+
+  // If a coupon was applied to the backend reservation, call DELETE /remove-coupon
+  if (currentReservation && currentReservation.couponCode) {
+    await removeAppliedCoupon();
+  } else {
+    inputEl.value = '';
+    clearBtn.style.display = 'none';
+    if (msgEl) msgEl.style.display = 'none';
+    if (applyBtn) {
+      applyBtn.textContent = 'Apply';
+      applyBtn.disabled = false;
+    }
+  }
+}
+
+async function applyCouponCode() {
+  const code = (document.getElementById('couponInput').value || '').trim();
+  const msgEl = document.getElementById('couponMessage');
+  const applyBtn = document.getElementById('btnApplyCoupon');
+  const clearBtn = document.getElementById('btnClearCoupon');
+
+  if (!code) {
+    msgEl.textContent = 'Please enter a coupon code.';
+    msgEl.style.color = '#ff6b6b';
+    msgEl.style.display = 'block';
+    return;
+  }
+
+  if (!currentReservation) return;
+  const token = getToken();
+
+  applyBtn.disabled = true;
+  applyBtn.textContent = 'Applying...';
+
+  try {
+    const res = await fetch(`${API}/bookings/${currentReservation.id}/apply-coupon`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ code: code })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || data.message || 'Invalid coupon code');
+    }
+
+    currentReservation = data;
+    const finalAmount = Number(data.totalAmount);
+
+    // Update breakdown in modal
+    document.getElementById('discountRow').style.display = 'flex';
+    document.getElementById('appliedCouponCode').textContent = data.couponCode;
+    document.getElementById('mDiscount').textContent = '-₹' + Number(data.discountAmount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2});
+    document.getElementById('mTotal').textContent = '₹' + finalAmount.toLocaleString('en-IN', {minimumFractionDigits: 2});
+
+    // Update Pay Button amount dynamically
+    document.getElementById('payBtn').innerHTML = `<i class="fas fa-credit-card"></i> Pay ₹${finalAmount.toLocaleString('en-IN', {minimumFractionDigits: 2})} & Book`;
+
+    msgEl.innerHTML = `<i class="fas fa-check-circle"></i> Coupon <b>${data.couponCode}</b> applied! You saved ₹${Number(data.discountAmount).toLocaleString('en-IN')}.`;
+    msgEl.style.color = 'var(--green)';
+    msgEl.style.display = 'block';
+
+    applyBtn.textContent = 'Applied';
+    applyBtn.disabled = false;
+    clearBtn.style.display = 'block';
+    showToast(`Coupon ${data.couponCode} applied successfully!`, 'success');
+  } catch (err) {
+    msgEl.textContent = err.message || 'Could not apply coupon.';
+    msgEl.style.color = '#ff6b6b';
+    msgEl.style.display = 'block';
+    applyBtn.textContent = 'Apply';
+    applyBtn.disabled = false;
+  }
+}
+
+async function removeAppliedCoupon() {
+  if (!currentReservation) return;
+  const token = getToken();
+  const applyBtn = document.getElementById('btnApplyCoupon');
+  const msgEl = document.getElementById('couponMessage');
+  const clearBtn = document.getElementById('btnClearCoupon');
+
+  try {
+    const res = await fetch(`${API}/bookings/${currentReservation.id}/remove-coupon`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || data.message || 'Failed to remove coupon');
+
+    currentReservation = data;
+    const restoredAmount = Number(data.totalAmount);
+
+    document.getElementById('discountRow').style.display = 'none';
+    document.getElementById('couponInput').value = '';
+    clearBtn.style.display = 'none';
+    document.getElementById('mTotal').textContent = '₹' + restoredAmount.toLocaleString('en-IN', {minimumFractionDigits: 2});
+
+    // Restore Pay Button amount dynamically
+    document.getElementById('payBtn').innerHTML = `<i class="fas fa-credit-card"></i> Pay ₹${restoredAmount.toLocaleString('en-IN', {minimumFractionDigits: 2})} & Book`;
+
+    msgEl.textContent = 'Coupon removed. Original price restored.';
+    msgEl.style.color = '#aaa';
+    msgEl.style.display = 'block';
+    applyBtn.textContent = 'Apply';
+    setTimeout(() => { msgEl.style.display = 'none'; }, 2500);
+    showToast('Coupon removed. Amount updated.');
+  } catch (err) {
+    showToast(err.message || 'Failed to remove coupon', 'error');
+  }
 }
 
 /**

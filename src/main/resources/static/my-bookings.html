@@ -469,6 +469,12 @@ function renderBookings() {
               </div>
             ` : ''}
 
+            ${b.couponCode ? `
+              <div style="font-size:.78rem;color:var(--green);margin-top:.2rem;">
+                <i class="fas fa-tag"></i> Promo: <b>${b.couponCode}</b> (-₹${Number(b.discountAmount || 0).toLocaleString('en-IN')})
+              </div>
+            ` : ''}
+
             ${b.refundRef ? `
               <div class="refund-badge">
                 <i class="fas fa-check-circle"></i> Refunded ₹${Number(b.refundAmount || b.totalAmount).toLocaleString('en-IN', {minimumFractionDigits: 2})} · Ref: ${b.refundRef}
@@ -527,6 +533,8 @@ function viewTicket(bookingId) {
     imageUrl: b.imageUrl,
     paymentRef: b.paymentRef || 'CONFIRMED',
     totalAmount: b.totalAmount,
+    couponCode: b.couponCode,
+    discountAmount: b.discountAmount,
     seats: b.seats || [],
     category: 'concert'
   };

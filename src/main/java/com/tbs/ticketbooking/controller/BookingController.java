@@ -21,6 +21,7 @@ public class BookingController {
 
     private final BookingService  bookingService;
     private final UserRepository  userRepository;
+    private final com.tbs.ticketbooking.service.CouponService couponService;
 
     /**
      * POST /api/bookings/reserve
@@ -57,6 +58,31 @@ public class BookingController {
             @PathVariable UUID id) {
         UUID userId = resolveUserId(principal);
         return ResponseEntity.ok(bookingService.cancelBooking(userId, id));
+    }
+
+    /**
+     * POST /api/bookings/{id}/apply-coupon
+     * Apply a discount coupon to a PENDING booking before payment.
+     */
+    @PostMapping("/{id}/apply-coupon")
+    public ResponseEntity<BookingDto.BookingResponse> applyCoupon(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID id,
+            @RequestBody com.tbs.ticketbooking.dto.CouponDto.ApplyRequest request) {
+        UUID userId = resolveUserId(principal);
+        return ResponseEntity.ok(couponService.applyCoupon(userId, id, request.getCode()));
+    }
+
+    /**
+     * DELETE /api/bookings/{id}/remove-coupon
+     * Remove an applied coupon and restore original total.
+     */
+    @DeleteMapping("/{id}/remove-coupon")
+    public ResponseEntity<BookingDto.BookingResponse> removeCoupon(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID id) {
+        UUID userId = resolveUserId(principal);
+        return ResponseEntity.ok(couponService.removeCoupon(userId, id));
     }
 
     /**

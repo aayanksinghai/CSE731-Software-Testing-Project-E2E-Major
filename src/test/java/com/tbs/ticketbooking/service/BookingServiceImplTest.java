@@ -39,6 +39,8 @@ class BookingServiceImplTest {
     @Mock private UserRepository userRepository;
     @Mock private RedissonClient redissonClient;
     @Mock private RLock rLock;
+    @Mock private com.tbs.ticketbooking.repository.CouponRepository couponRepository;
+    @Mock private com.tbs.ticketbooking.repository.CouponUsageRepository couponUsageRepository;
 
     @InjectMocks
     private BookingServiceImpl bookingService;

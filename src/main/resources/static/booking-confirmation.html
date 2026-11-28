@@ -180,6 +180,11 @@ footer{background:#050508;border-top:1px solid var(--border);padding:1.5rem 5%;t
           </div>
         </div>
 
+        <div class="stub-item" id="discountItem" style="display:none;grid-column: span 2;">
+          <span class="stub-label">Promo Applied</span>
+          <span class="stub-value" id="discountVal" style="color:var(--green);font-size:.85rem;">-</span>
+        </div>
+
         <!-- SCANNABLE QR CODE PASS -->
         <div class="qr-section">
           <div class="qr-canvas-box" id="qrContainer">
@@ -298,6 +303,12 @@ function loadBookingDetails() {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
+
+  // Display promo discount if applied
+  if (booking.couponCode && booking.discountAmount && Number(booking.discountAmount) > 0) {
+    document.getElementById('discountItem').style.display = 'flex';
+    document.getElementById('discountVal').innerHTML = `<i class="fas fa-tag"></i> <b>${booking.couponCode}</b> (-₹${Number(booking.discountAmount).toLocaleString('en-IN', {minimumFractionDigits:2})})`;
+  }
 
   // Construct Scannable QR Payload (encoding booking ID, user ID, and seat numbers)
   const userId = booking.userId || user.id || 'USER-ANONYMOUS';

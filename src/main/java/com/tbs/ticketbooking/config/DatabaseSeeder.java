@@ -34,10 +34,13 @@ public class DatabaseSeeder implements CommandLineRunner {
     private final EventRepository eventRepository;
     private final SeatRepository  seatRepository;
     private final TmdbSyncService tmdbSyncService;
+    private final com.tbs.ticketbooking.repository.CouponRepository couponRepository;
 
     @Override
     @Transactional
     public void run(String... args) {
+        seedCouponsIfEmpty();
+
         if (eventRepository.count() > 0) {
             log.info("Database already seeded with {} event(s). Preserving existing events and bookings.", eventRepository.count());
             return;
@@ -117,5 +120,78 @@ public class DatabaseSeeder implements CommandLineRunner {
         }
         seatRepository.saveAll(seats);
         log.info("  ✓ {} – {} seats", name, seatCount);
+    }
+
+    private void seedCouponsIfEmpty() {
+        if (couponRepository.count() > 0) {
+            log.info("Coupons already seeded ({} coupons exist).", couponRepository.count());
+            return;
+        }
+
+        List<com.tbs.ticketbooking.entity.Coupon> demoCoupons = List.of(
+            com.tbs.ticketbooking.entity.Coupon.builder()
+                .code("FIRST50")
+                .description("50% off up to ₹150 on orders above ₹200 (Welcome Offer)")
+                .discountType(com.tbs.ticketbooking.entity.Coupon.DiscountType.PERCENTAGE)
+                .discountValue(BigDecimal.valueOf(50.00))
+                .maxDiscountAmount(BigDecimal.valueOf(150.00))
+                .minOrderAmount(BigDecimal.valueOf(200.00))
+                .maxUsesPerUser(1)
+                .validFrom(Instant.now().minus(1, ChronoUnit.DAYS))
+                .validUntil(Instant.now().plus(365, ChronoUnit.DAYS))
+                .active(true)
+                .build(),
+            com.tbs.ticketbooking.entity.Coupon.builder()
+                .code("STUDENT20")
+                .description("20% off up to ₹100 for Students on orders above ₹150")
+                .discountType(com.tbs.ticketbooking.entity.Coupon.DiscountType.PERCENTAGE)
+                .discountValue(BigDecimal.valueOf(20.00))
+                .maxDiscountAmount(BigDecimal.valueOf(100.00))
+                .minOrderAmount(BigDecimal.valueOf(150.00))
+                .maxUsesPerUser(2)
+                .validFrom(Instant.now().minus(1, ChronoUnit.DAYS))
+                .validUntil(Instant.now().plus(365, ChronoUnit.DAYS))
+                .active(true)
+                .build(),
+            com.tbs.ticketbooking.entity.Coupon.builder()
+                .code("FLAT100")
+                .description("Flat ₹100 off on blockbuster bookings above ₹400")
+                .discountType(com.tbs.ticketbooking.entity.Coupon.DiscountType.FLAT)
+                .discountValue(BigDecimal.valueOf(100.00))
+                .maxDiscountAmount(null)
+                .minOrderAmount(BigDecimal.valueOf(400.00))
+                .maxUsesPerUser(1)
+                .validFrom(Instant.now().minus(1, ChronoUnit.DAYS))
+                .validUntil(Instant.now().plus(365, ChronoUnit.DAYS))
+                .active(true)
+                .build(),
+            com.tbs.ticketbooking.entity.Coupon.builder()
+                .code("BIGSPENDER")
+                .description("Flat ₹300 off on VIP/Group orders above ₹1000")
+                .discountType(com.tbs.ticketbooking.entity.Coupon.DiscountType.FLAT)
+                .discountValue(BigDecimal.valueOf(300.00))
+                .maxDiscountAmount(null)
+                .minOrderAmount(BigDecimal.valueOf(1000.00))
+                .maxUsesPerUser(1)
+                .validFrom(Instant.now().minus(1, ChronoUnit.DAYS))
+                .validUntil(Instant.now().plus(365, ChronoUnit.DAYS))
+                .active(true)
+                .build(),
+            com.tbs.ticketbooking.entity.Coupon.builder()
+                .code("EXPIRED50")
+                .description("Expired summer discount (for BVA testing)")
+                .discountType(com.tbs.ticketbooking.entity.Coupon.DiscountType.PERCENTAGE)
+                .discountValue(BigDecimal.valueOf(50.00))
+                .maxDiscountAmount(BigDecimal.valueOf(150.00))
+                .minOrderAmount(BigDecimal.valueOf(100.00))
+                .maxUsesPerUser(1)
+                .validFrom(Instant.now().minus(30, ChronoUnit.DAYS))
+                .validUntil(Instant.now().minus(2, ChronoUnit.DAYS))
+                .active(true)
+                .build()
+        );
+
+        couponRepository.saveAll(demoCoupons);
+        log.info("Seeded {} demo coupons successfully.", demoCoupons.size());
     }
 }
