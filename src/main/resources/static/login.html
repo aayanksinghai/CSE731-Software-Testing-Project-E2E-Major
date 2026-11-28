@@ -6,6 +6,7 @@
 <title>Sign In · TicketHub</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="session-manager.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'Inter',sans-serif;background:#0a0a0f;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;}
@@ -34,6 +35,11 @@ input::placeholder{color:#555;}
 .divider::before{left:0;}.divider::after{right:0;}
 .error{background:rgba(229,9,20,0.1);border:1px solid rgba(229,9,20,0.3);border-radius:8px;padding:.7rem 1rem;font-size:.85rem;color:#ff6b6b;margin-bottom:1rem;display:none;}
 .success{background:rgba(0,200,100,0.1);border:1px solid rgba(0,200,100,0.3);border-radius:8px;padding:.7rem 1rem;font-size:.85rem;color:#00c864;margin-bottom:1rem;display:none;}
+.timeout-banner{background:rgba(245,197,24,0.12);border:1px solid rgba(245,197,24,0.4);border-radius:10px;padding:.8rem 1rem;font-size:.85rem;color:#f5c518;margin-bottom:1.2rem;display:none;line-height:1.4;}
+.rule-item{display:flex;align-items:center;gap:.45rem;color:#777;transition:.2s;}
+.rule-item.valid{color:#00c864;font-weight:500;}
+.rule-item.invalid{color:#777;}
+.rule-item i{font-size:.75rem;}
 .back-link{text-align:center;margin-top:1.5rem;font-size:.85rem;color:#666;}
 .back-link a{color:#e50914;text-decoration:none;font-weight:500;}
 .password-toggle{position:absolute;right:1rem;top:50%;transform:translateY(-50%);color:#555;cursor:pointer;background:none;border:none;padding:0;font-size:.9rem;}
@@ -48,6 +54,8 @@ input::placeholder{color:#555;}
 <div class="card">
   <div class="logo">Ticket<span>Hub</span></div>
   <div class="subtitle">Your gateway to live experiences</div>
+
+  <div id="timeoutBanner" class="timeout-banner"><i class="fas fa-clock"></i> <span id="timeoutText">You have been logged out due to inactivity.</span></div>
 
   <div class="tabs">
     <button class="tab active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
@@ -97,8 +105,23 @@ input::placeholder{color:#555;}
       <label>Password</label>
       <div class="input-wrap">
         <i class="fas fa-lock"></i>
-        <input type="password" id="regPassword" placeholder="Min. 8 characters" required minlength="8" autocomplete="new-password">
+        <input type="password" id="regPassword" placeholder="Min. 8 chars with uppercase, number & symbol" required autocomplete="new-password">
         <button type="button" class="password-toggle" onclick="togglePwd('regPassword',this)"><i class="fas fa-eye"></i></button>
+      </div>
+      <div class="pwd-meter-wrap" id="pwdMeterWrap" style="display:none; margin-top:.6rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.3rem;">
+          <span style="font-size:.72rem; color:#888;">Password Strength:</span>
+          <span id="pwdStrengthText" style="font-size:.72rem; font-weight:700; color:#ff4d4d;">Weak</span>
+        </div>
+        <div class="meter-bar-track" style="height:4px; background:rgba(255,255,255,0.1); border-radius:4px; overflow:hidden;">
+          <div id="pwdMeterFill" style="height:100%; width:0%; background:#ff4d4d; transition:all .3s ease;"></div>
+        </div>
+        <div class="pwd-checklist" style="margin-top:.5rem; display:grid; grid-template-columns:1fr; gap:.25rem; font-size:.73rem;">
+          <div id="ruleLen" class="rule-item invalid"><i class="fas fa-times-circle"></i> At least 8 characters</div>
+          <div id="ruleUpper" class="rule-item invalid"><i class="fas fa-times-circle"></i> At least 1 uppercase letter (A-Z)</div>
+          <div id="ruleNum" class="rule-item invalid"><i class="fas fa-times-circle"></i> At least 1 number (0-9)</div>
+          <div id="ruleSym" class="rule-item invalid"><i class="fas fa-times-circle"></i> At least 1 special symbol (!@#$%^&*...)</div>
+        </div>
       </div>
     </div>
     <button class="btn" type="submit" id="registerBtn"><i class="fas fa-user-plus"></i> &nbsp;Create Account</button>
@@ -142,6 +165,65 @@ function clearMsgs() {
   document.getElementById('msgSuccess').style.display = 'none';
 }
 
+// Real-time Password Strength and Criteria Checker
+function checkPasswordCriteria(val) {
+  return {
+    hasLen: (val || '').length >= 8,
+    hasUpper: /[A-Z]/.test(val || ''),
+    hasNum: /[0-9]/.test(val || ''),
+    hasSym: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(val || '')
+  };
+}
+
+function updateRule(elementId, isValid, text) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  if (isValid) {
+    el.className = 'rule-item valid';
+    el.innerHTML = `<i class="fas fa-check-circle"></i> ${text}`;
+  } else {
+    el.className = 'rule-item invalid';
+    el.innerHTML = `<i class="fas fa-times-circle"></i> ${text}`;
+  }
+}
+
+const regPasswordInput = document.getElementById('regPassword');
+if (regPasswordInput) {
+  regPasswordInput.addEventListener('input', () => {
+    const val = regPasswordInput.value;
+    const meterWrap = document.getElementById('pwdMeterWrap');
+    if (!val) {
+      meterWrap.style.display = 'none';
+      return;
+    }
+    meterWrap.style.display = 'block';
+    const c = checkPasswordCriteria(val);
+
+    updateRule('ruleLen', c.hasLen, 'At least 8 characters');
+    updateRule('ruleUpper', c.hasUpper, 'At least 1 uppercase letter (A-Z)');
+    updateRule('ruleNum', c.hasNum, 'At least 1 number (0-9)');
+    updateRule('ruleSym', c.hasSym, 'At least 1 special symbol (!@#$%^&*...)');
+
+    const score = [c.hasLen, c.hasUpper, c.hasNum, c.hasSym].filter(Boolean).length;
+    const fill = document.getElementById('pwdMeterFill');
+    const txt = document.getElementById('pwdStrengthText');
+
+    if (score <= 1) {
+      fill.style.width = '25%'; fill.style.background = '#ff4d4d';
+      txt.textContent = 'Weak'; txt.style.color = '#ff4d4d';
+    } else if (score === 2) {
+      fill.style.width = '50%'; fill.style.background = '#ffa64d';
+      txt.textContent = 'Fair'; txt.style.color = '#ffa64d';
+    } else if (score === 3) {
+      fill.style.width = '75%'; fill.style.background = '#f5c518';
+      txt.textContent = 'Good'; txt.style.color = '#f5c518';
+    } else {
+      fill.style.width = '100%'; fill.style.background = '#00c864';
+      txt.textContent = 'Strong ✓'; txt.style.color = '#00c864';
+    }
+  });
+}
+
 async function doLogin(e) {
   e.preventDefault();
   const btn = document.getElementById('loginBtn');
@@ -153,9 +235,10 @@ async function doLogin(e) {
       body: JSON.stringify({username: document.getElementById('loginUsername').value, password: document.getElementById('loginPassword').value})
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Invalid credentials');
+    if (!res.ok) throw new Error(data.message || data.detail || 'Invalid credentials');
     localStorage.setItem('token', data.token);
     localStorage.setItem('user', JSON.stringify({username: data.username || document.getElementById('loginUsername').value, id: data.userId}));
+    localStorage.setItem('tbs_last_active', Date.now().toString());
     showSuccess('Login successful! Redirecting...');
     const target = new URLSearchParams(window.location.search).get('redirect') || 'index.html';
     setTimeout(() => window.location.href = target, 1200);
@@ -168,16 +251,35 @@ async function doLogin(e) {
 async function doRegister(e) {
   e.preventDefault();
   const btn = document.getElementById('registerBtn');
-  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating account...';
   clearMsgs();
+
+  const pwd = document.getElementById('regPassword').value;
+  const c = checkPasswordCriteria(pwd);
+  if (!c.hasLen || !c.hasUpper || !c.hasNum || !c.hasSym) {
+    showError('Password does not meet security requirements. It must have at least 8 characters, 1 uppercase letter, 1 number, and 1 special symbol.');
+    document.getElementById('pwdMeterWrap').style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating account...';
   try {
     const res = await fetch(`${API}/auth/register`, {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({username: document.getElementById('regUsername').value, email: document.getElementById('regEmail').value, password: document.getElementById('regPassword').value})
+      body: JSON.stringify({
+        username: document.getElementById('regUsername').value,
+        email: document.getElementById('regEmail').value,
+        password: pwd
+      })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Registration failed');
-    showSuccess('Account created! Please sign in.');
+    if (!res.ok) {
+      let errMsg = data.detail || data.message || 'Registration failed';
+      if (data.errors && typeof data.errors === 'object') {
+        errMsg = Object.values(data.errors).join('. ');
+      }
+      throw new Error(errMsg);
+    }
+    showSuccess('Account created with strong password! Please sign in.');
     setTimeout(() => switchTab('login'), 1500);
   } catch(err) {
     showError(err.message || 'Registration failed. Please try again.');
@@ -185,8 +287,21 @@ async function doRegister(e) {
   btn.disabled = false; btn.innerHTML = '<i class="fas fa-user-plus"></i> &nbsp;Create Account';
 }
 
-// Redirect if already logged in
-if (localStorage.getItem('token')) {
+// Check for session timeout in query params
+const timeoutParam = new URLSearchParams(window.location.search).get('timeout');
+if (timeoutParam) {
+  const banner = document.getElementById('timeoutBanner');
+  const txt = document.getElementById('timeoutText');
+  banner.style.display = 'block';
+  if (timeoutParam === 'inactivity') {
+    txt.textContent = 'Session Timed Out: You were automatically logged out due to inactivity for security reasons. Please sign in again.';
+  } else if (timeoutParam === 'expired') {
+    txt.textContent = 'Session Expired: Your authentication session has expired. Please sign in again.';
+  }
+}
+
+// Redirect if already logged in and not arriving from timeout
+if (localStorage.getItem('token') && !timeoutParam) {
   const target = new URLSearchParams(window.location.search).get('redirect') || 'index.html';
   window.location.href = target;
 }

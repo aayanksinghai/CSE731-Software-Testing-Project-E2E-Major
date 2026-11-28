@@ -54,17 +54,20 @@ public class DatabaseSeeder implements CommandLineRunner {
             seed("Cricket World Cup Final",
                  "ICC Cricket World Cup 2025 Final Match",
                  "Wankhede Stadium, Mumbai",
-                 30, 100, new BigDecimal("2500.00"));
+                 30, 100, new BigDecimal("2500.00"),
+                 "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=500&q=80");
 
             seed("Coldplay India Tour",
                  "Music of the Spheres World Tour",
                  "DY Patil Stadium, Navi Mumbai",
-                 15, 50,  new BigDecimal("8000.00"));
+                 15, 50,  new BigDecimal("8000.00"),
+                 "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=500&q=80");
 
             seed("Tech Summit 2025",
                  "Annual technology conference",
                  "Bangalore International Centre",
-                 7, 200,  new BigDecimal("500.00"));
+                 7, 200,  new BigDecimal("500.00"),
+                 "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=500&q=80");
             return;
         }
 
@@ -94,7 +97,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private void seed(String name, String description, String venue,
-                      int daysFromNow, int seatCount, BigDecimal price) {
+                      int daysFromNow, int seatCount, BigDecimal price, String imageUrl) {
 
         Event event = Event.builder()
                 .name(name)
@@ -105,6 +108,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 .availableSeats(seatCount)
                 .price(price)
                 .status(Event.EventStatus.ACTIVE)
+                .imageUrl(imageUrl)
                 .build();
         event = eventRepository.save(event);
 

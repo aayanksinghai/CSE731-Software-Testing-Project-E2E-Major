@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class AuthServiceImpl implements AuthService {
 
+    private static final java.util.regex.Pattern STRONG_PASSWORD_PATTERN =
+        java.util.regex.Pattern.compile("^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`]).{8,100}$");
+
     private final UserRepository       userRepository;
     private final PasswordEncoder      passwordEncoder;
     private final AuthenticationManager authenticationManager;
@@ -30,6 +33,12 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthDto.AuthResponse register(AuthDto.RegisterRequest request) {
+        if (request.getPassword() == null || !STRONG_PASSWORD_PATTERN.matcher(request.getPassword()).matches()) {
+            throw new BookingException(
+                "Password must be at least 8 characters and include at least 1 uppercase letter, 1 number, and 1 special symbol",
+                HttpStatus.BAD_REQUEST);
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new BookingException("Username already taken: " + request.getUsername(),
                 HttpStatus.CONFLICT);

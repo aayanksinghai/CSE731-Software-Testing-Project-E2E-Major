@@ -2,6 +2,7 @@ package com.tbs.ticketbooking.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -15,7 +16,12 @@ public class AuthDto {
         @NotBlank @Email
         private String email;
 
-        @NotBlank @Size(min = 8, max = 100)
+        @NotBlank
+        @Size(min = 8, max = 100, message = "Password must be between 8 and 100 characters")
+        @Pattern(
+            regexp = "^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`]).{8,100}$",
+            message = "Password must be at least 8 characters and include at least 1 uppercase letter, 1 number, and 1 special symbol"
+        )
         private String password;
     }
 

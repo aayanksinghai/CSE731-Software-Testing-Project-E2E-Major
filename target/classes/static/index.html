@@ -6,6 +6,7 @@
 <title>TicketHub - Book Your Experience</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="session-manager.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'Inter',sans-serif;background:#0a0a0f;color:#fff;min-height:100vh;}
@@ -262,7 +263,7 @@ const EMOJIS = {'concert':'🎵','sports':'⚽','theatre':'🎭','comedy':'😂'
 function renderFeatured(ev) {
   document.getElementById('featuredSection').style.display = 'block';
   const d = new Date(ev.eventDate || ev.event_date);
-  const imgHtml = ev.imageUrl ? `<img src="${ev.imageUrl}" alt="${ev.name}" style="height:250px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.5);">` : `<div class="featured-emoji">🎬</div>`;
+  const imgHtml = ev.imageUrl ? `<img src="${ev.imageUrl}" alt="${ev.name}" style="height:250px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.5);object-fit:cover;" onerror="this.onerror=null;this.style.display='none';">` : `<div class="featured-emoji">🎬</div>`;
   document.getElementById('featuredCard').innerHTML = `
     <div class="featured-info">
       <div class="badge badge-new">★ FEATURED MOVIE</div>
@@ -291,7 +292,7 @@ function renderEvents(events) {
     const urgency = pct < 20 ? '<span style="color:#e50914;font-size:.75rem;font-weight:600;">🔥 Almost Full</span>' :
                     pct < 50 ? '<span style="color:#f5c518;font-size:.75rem;font-weight:600;">⚡ Filling Fast</span>' : '';
     
-    const imgHtml = ev.imageUrl ? `<img class="card-img" src="${ev.imageUrl}" alt="${ev.name}">` : `<div class="card-img-placeholder">🎬</div>`;
+    const imgHtml = ev.imageUrl ? `<img class="card-img" src="${ev.imageUrl}" alt="${ev.name}" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\'card-img-placeholder\'>🎬</div>'">` : `<div class="card-img-placeholder">🎬</div>`;
 
     return `
       <a href="seat-selection.html?id=${ev.id}" class="card">
